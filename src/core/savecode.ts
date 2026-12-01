@@ -6,7 +6,8 @@
  * No browser-only code here, so the tests can run it.
  */
 import type { Battle, Game, IntentId, Legacy } from "../types";
-import { ARMOUR, BOON_SLOTS, BOONS, CH, CREW_KITS, EVENT_BY_ID, FOE_KINDS, INTENTS, RANKS, WEAPONS, WOUNDS } from "../content/tables";
+import { ARMOUR, BOON_EFFECT, BOON_SLOTS, BOONS, CH, CREW_KITS, EVENT_BY_ID, FOE_KINDS, INTENTS, RANKS, WEAPONS, WOUNDS } from "../content/tables";
+import { cl } from "./random";
 import { soundLegacy } from "./state";
 import { SAVE_VERSION } from "../save/storage";
 import { PROMPTS } from "./combat";
@@ -17,6 +18,8 @@ export interface SaveBundle { legacy: Legacy; run: SavedRun | null }
 /** RL1: compressed, RL0: plain (for browsers that cannot compress). Both are base64url. */
 const ZIPPED = "RL1:";
 const PLAIN = "RL0:";
+const MAX_CODE_CHARS = 100_000;
+const MAX_DECODED_BYTES = 256 * 1024;
 
 export class SaveCodeError extends Error {}
 const damaged = () => new SaveCodeError("The save code is damaged or incomplete. Copy the whole code and try again.");
@@ -30,9 +33,25 @@ function fromBase64Url(text: string): Uint8Array {
   const bin = atob(text.replace(/-/g, "+").replace(/_/g, "/"));
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 }
-async function through(bytes: Uint8Array, stream: GenericTransformStream): Promise<Uint8Array> {
-  const piped = new Blob([bytes as BlobPart]).stream().pipeThrough(stream as TransformStream<Uint8Array, Uint8Array>);
-  return new Uint8Array(await new Response(piped).arrayBuffer());
+async function through(bytes: Uint8Array, stream: GenericTransformStream, maxBytes = Infinity): Promise<Uint8Array> {
+  const reader = new Blob([bytes as BlobPart]).stream().pipeThrough(stream as TransformStream<Uint8Array, Uint8Array>).getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) { await reader.cancel(); throw damaged(); }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) { out.set(c, offset); offset += c.byteLength; }
+  return out;
 }
 
 export async function encodeSave(bundle: SaveBundle): Promise<string> {
@@ -48,12 +67,13 @@ export async function decodeSave(code: string): Promise<SaveBundle> {
   if (!text.startsWith(ZIPPED) && !text.startsWith(PLAIN)) {
     throw new SaveCodeError("That isn’t a save code. Save codes start with RL1: or RL0:.");
   }
+  if (text.length > MAX_CODE_CHARS) throw damaged();
   let bytes: Uint8Array;
   try {
     bytes = fromBase64Url(text.slice(4));
     if (text.startsWith(ZIPPED)) {
       if (typeof DecompressionStream !== "function") throw new SaveCodeError("This browser can’t open compressed save codes. Try a newer browser.");
-      bytes = await through(bytes, new DecompressionStream("deflate-raw"));
+      bytes = await through(bytes, new DecompressionStream("deflate-raw"), MAX_DECODED_BYTES);
     }
   } catch (e) {
     throw e instanceof SaveCodeError ? e : damaged();
@@ -67,6 +87,7 @@ export async function decodeSave(code: string): Promise<SaveBundle> {
 type Obj = Record<string, unknown>;
 const isObj = (x: unknown): x is Obj => typeof x === "object" && x !== null && !Array.isArray(x);
 const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
+const isRange = (x: unknown, lo: number, hi: number) => isNum(x) && x >= lo && x <= hi;
 const isInt = (x: unknown, lo: number, hi: number) => Number.isInteger(x) && (x as number) >= lo && (x as number) <= hi;
 const isStr = (x: unknown, max = 1000): x is string => typeof x === "string" && x.length <= max;
 const isBool = (x: unknown): x is boolean => typeof x === "boolean";
@@ -103,7 +124,9 @@ function checkGame(x: unknown): Game {
   need(isObj(x));
   const G: Obj = { ...olderDefaults(), ...(x as Obj) };
   need(isStr(G.name, 60) && isInt(G.ch, 0, CH.length - 1) && PHASES.includes(G.phase as string));
-  for (const k of ["str", "skl", "end", "hp", "mor", "rep", "silver", "kills", "acts"]) need(isNum(G[k]));
+  need(isRange(G.str, 1, 50) && isRange(G.skl, 1, 50) && isRange(G.end, 1, 50));
+  need(isRange(G.hp, 1, 200) && isRange(G.mor, -50, 150) && isRange(G.rep, -1000, 10000));
+  need(isRange(G.silver, 0, 100000) && isInt(G.kills, 0, 10000) && isInt(G.acts, 0, 20));
   need(isInt(G.wp, 0, WEAPONS.length - 1) && isInt(G.ar, 0, ARMOUR.length - 1) && isInt(G.rank, 0, RANKS.length - 1));
   need(isBool(G.nid) && isBool(G.eye) && isBool(G.jarl) && isBool(G.mid));
   need(G.ev === null || (isStr(G.ev) && G.ev in EVENT_BY_ID));
@@ -115,12 +138,13 @@ function checkGame(x: unknown): Game {
   need(G.boons === undefined || isGifts(G.boons));
   need((G.kit === undefined || isInt(G.kit, 0, CREW_KITS.length - 1)) && [G.healed, G.rings].every((v) => v === undefined || isBool(v)));
   need(G.at === undefined || (isObj(G.at) && Object.values(G.at).every((ch) => isInt(ch, 0, CH.length - 1))));
-  need(Array.isArray(G.log) && G.log.every((l) => isObj(l) && isStr(l.t, 2000) && LOG_CLASSES.includes(l.c as string)));
+  need(Array.isArray(G.log) && G.log.length <= 200 && G.log.every((l) => isObj(l) && isStr(l.t, 2000) && LOG_CLASSES.includes(l.c as string)));
   const crew = G.crew as Obj;
   need(isObj(crew) && [crew.L, crew.R].every((side) => Array.isArray(side) && side.length <= 8
-    && side.every((c) => isObj(c) && isStr(c.n, 60) && isNum(c.hp) && isNum(c.mx))));
-  need((G.loot === undefined || isNum(G.loot)) && (G.gift === undefined || isNum(G.gift)));
+    && side.every((c) => isObj(c) && isStr(c.n, 60) && isRange(c.hp, 0, 100) && isRange(c.mx, 1, 100))));
+  need((G.loot === undefined || isRange(G.loot, 0, 10000)) && (G.gift === undefined || isRange(G.gift, 0, 10000)));
   const game = { ...G } as unknown as Game;
+  game.mor = cl(game.mor, game.boons?.includes("heart") ? BOON_EFFECT.morale : 0, 100);
   delete game.res;
   return game;
 }
@@ -178,7 +202,7 @@ function checkBundle(x: unknown): SaveBundle {
     need(isObj(x.run));
     // A code carries no battle: a saga saved mid-battle or mid-hunt picks up in camp.
     const G = backToCamp(checkGame((x.run as Obj).G));
-    if (G.phase === "hunt") G.phase = "camp";
+    if (G.phase === "hunt") { G.phase = "camp"; G.acts++; }
     run = { v: SAVE_VERSION, G, B: null };
   }
   return { legacy, run };

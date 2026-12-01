@@ -84,11 +84,15 @@ export function drawEvent(): string | null {
 function apply(o: Outcome): string | null {
   const G = g();
   const vars: Record<string, string | number> = {};
-  for (const k of ["rep", "mor", "hp", "silver", "str", "skl", "end"] as const) if (o[k]) G[k] += o[k]!;
+  for (const k of ["rep", "mor", "hp", "silver"] as const) if (o[k]) G[k] += o[k]!;
+  for (const k of ["str", "skl", "end"] as const) if (o[k]) {
+    G[k] = Math.max(1, G[k] + o[k]!);
+    if (k === "end" && o.end! > 0) G.hp += o.end! * 2;
+  }
   if (o.silverLoss) { const lost = Math.floor(G.silver * o.silverLoss); G.silver -= lost; vars.lost = lost; }
   if (o.flags) for (const [k, v] of Object.entries(o.flags)) { if (v === null) delete G.f[k]; else G.f[k] = v; }
-  if (o.wound) addWound(o.wound === "random" ? undefined : o.wound);
-  if (o.woundChance && pct(o.woundChance)) addWound();
+  if (G.hp > 0 && o.wound) addWound(o.wound === "random" ? undefined : o.wound);
+  if (G.hp > 0 && o.woundChance && pct(o.woundChance)) addWound();
   if (o.addCrew) {
     const c = mkCrew(o.addCrew.name, o.addCrew.hp);
     if (o.addCrew.place === "leftFront") G.crew.L.unshift(c);

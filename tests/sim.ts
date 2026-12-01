@@ -9,11 +9,12 @@
  */
 import type { Action, BoonId, Quality } from "../src/types";
 import { MemoryStore, useStore } from "../src/save/storage";
+import { rand } from "../src/core/random";
 import { maxhp, st } from "../src/core/state";
-import { act, hireSide, newGame, nextKit } from "../src/core/camp";
+import { act, crossSea, hireSide, newGame, nextKit } from "../src/core/camp";
 import { choose, eligibleEvents, optionEnabled } from "../src/core/events";
 import { answer, loot, march, resolve, turn, visibleIntent } from "../src/core/combat";
-import { crossSea, ending, ENDINGS } from "../src/core/endings";
+import { ending, ENDINGS } from "../src/core/endings";
 import { ARMOUR, ATTACKS, CH, COST, EDINGTON, EVENT_BY_ID, EVENTS, FRANKISH_FROM, GIFT, HEALER, HIRE, INTENTS, RANKS, RINGS, WEAPONS } from "../src/content/tables";
 
 export type Timing = "off" | "poor" | "average" | "skilled";
@@ -72,7 +73,7 @@ export const pctOf = (n: number, of: number) => (of ? (100 * n) / of : 0);
 
 function swingQuality(t: Timing): Quality {
   if (t === "off") return null;
-  const r = Math.random(), p = TIMING[t];
+  const r = rand(), p = TIMING[t];
   return r < p.perfect ? "perfect" : r < p.perfect + p.poor ? "poor" : "good";
 }
 
@@ -107,11 +108,11 @@ function campStep(thrifty = false): void {
 
 function battleStep(p: Profile): void {
   const G = st.G!, B = st.B!;
-  if (B.prompt) { answer(Math.random() < 0.5 ? 0 : 1); return; }
+  if (B.prompt) { answer(rand() < 0.5 ? 0 : 1); return; }
   // Only what a player could see: a feint fools the bot unless it was seen through.
   const seen = visibleIntent().id;
   let a: Action = p.careful && seen ? INTENTS[seen].counter : "strike";
-  if (!p.careful && Math.random() < 0.2) a = (["strike", "heavy", "guard", "bash", "rally"] as Action[])[Math.floor(Math.random() * 5)];
+  if (!p.careful && rand() < 0.2) a = (["strike", "heavy", "guard", "bash", "rally"] as Action[])[Math.floor(rand() * 5)];
   if (a === "strike" && G.mor >= 80) a = "berserk";
   if (a === "heavy" && B.sta < 2) a = "guard";
   if ((a === "strike" || a === "bash" || a === "rally") && B.sta < 1) a = "guard";
@@ -150,20 +151,20 @@ export function simulate(p: Profile, runs: number): Report {
             // Following the stories: take an option that sets a story going or keeps it going.
             const hooks = ok.filter((i) => Object.values(e.options[i].pass.flags ?? {}).some((v) => v));
             if (p.stories && hooks.length) ok = hooks;
-            choose(ok[Math.floor(Math.random() * ok.length)]);
+            choose(ok[Math.floor(rand() * ok.length)]);
           } else { if (G.acts < 1) rounds = 0; campStep(p.thrifty); }
         } else if (G.phase === "battle") {
           rounds++;
           battleStep(p);
           if (st.G!.phase !== "battle") r.roundsPerBattle.push(rounds);
-        } else if (G.phase === "aftermath") loot(Math.random() < 0.15 ? "skim" : "take");
+        } else if (G.phase === "aftermath") loot(rand() < 0.15 ? "skim" : "take");
         else if (G.phase === "finale") {
           if (G.ch === EDINGTON) crossSea();
           else {
             r.silver900.push(G.silver); r.rep900.push(G.rep);
             const scores = CHOSEN.map((k) => ENDINGS[k].bonus());
             r.bestEnding[CHOSEN[scores.indexOf(Math.max(...scores))]]++;
-            ending(CHOSEN[Math.floor(Math.random() * 3)]);
+            ending(CHOSEN[Math.floor(rand() * 3)]);
           }
         } else if (G.phase === "hunt") throw new Error("bots do not hunt");
       }

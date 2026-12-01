@@ -3,8 +3,9 @@
  * Run `npm run balance` to see the full report. If a change to the rules fails one of these
  * checks on purpose, adjust the limits here and say why in the commit.
  */
-import { describe as group, expect, it } from "vitest";
+import { afterAll, describe as group, expect, it } from "vitest";
 import { BOON_PRICES, BOON_SLOTS, EVENTS } from "../src/content/tables";
+import { rng, useRandom } from "../src/core/random";
 import { describe, describeEvents, median, pctOf, shown, simulate, type Profile, type Report } from "./sim";
 
 const RUNS = 1500;   // for each kind of player below
@@ -23,9 +24,14 @@ const PROFILES: Record<string, Profile> = {
 };
 
 group("simulated play", () => {
+  afterAll(() => useRandom());
   it("nothing breaks, and the balance stays within its limits", () => {
     const r: Record<string, Report> = {};
+    const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
+    const unseeded = Boolean(env?.UNSEEDED);
+    let seed = 865900;
     for (const [label, p] of Object.entries(PROFILES)) {
+      if (!unseeded) useRandom(rng(seed++));
       r[label] = simulate(p, RUNS);
       console.log(describe(label, r[label]));
     }

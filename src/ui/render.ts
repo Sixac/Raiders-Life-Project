@@ -12,7 +12,7 @@ import { bar, btn, esc, logItems, shieldEl } from "./html";
 import { sceneSVG } from "./scenes";
 import { ui } from "./ui-state";
 import { syncMotion } from "./motion";
-import { isPhone, LAYOUT_NAMES, LAYOUT_NOTES } from "./layout";
+import { isPhone, applyTheme, LAYOUT_NAMES, LAYOUT_NOTES, THEME_NAMES, THEME_NOTES } from "./layout";
 import type { Tab } from "./ui-state";
 import { canInstall, isInstalled } from "./offline";
 import { helpHtml } from "./help";
@@ -42,6 +42,7 @@ function settingsButtons(link = false): string {
   const L = st.L, cls = link ? "link" : "";
   return btn(link ? `Timed swings ${L.timing ? "on" : "off"}` : `Timed swings: ${L.timing ? "on" : "off"}`, "toggleTiming", [], { cls, note: link ? "" : L.timing ? "you time each attack yourself" : "attacks use your odds alone" })
     + btn(`Layout: ${LAYOUT_NAMES[L.layout]}`, "cycleLayout", [], { cls, note: link ? "" : LAYOUT_NOTES[L.layout] })
+    + btn(`Theme: ${THEME_NAMES[L.theme]}`, "cycleTheme", [], { cls, note: link ? "" : THEME_NOTES[L.theme] })
     + btn("How to play", "help", [], { cls, note: link ? "" : "the rules, and how to answer each enemy move" });
 }
 
@@ -54,7 +55,7 @@ function sheet(): string {
   if (G.eye) chips.push(`<span class="chip bad">Lost eye, skill −1</span>`);
   if (G.nid) chips.push(`<span class="chip bad">Níðingr: no promotion, the jarl shuns you</span>`);
   if (G.f.wife === 2) chips.push(`<span class="chip good">Married to Eadgyth</span>`);
-  if (G.f.son) chips.push(`<span class="chip good">A son</span>`);
+  if (G.f.son === 1) chips.push(`<span class="chip good">A son</span>`);
   if (G.f.oath) chips.push(`<span class="chip">Yule oath: kill the next champion</span>`);
   if (G.f.ford) chips.push(`<span class="chip good">Wulfstan’s ford</span>`);
   if (G.rings) chips.push(`<span class="chip good">Rings given: your men strike more often</span>`);
@@ -111,7 +112,11 @@ function campView(): string {
     } else if (ui.sub === "forage") {
       h += `<div class="actions">${btn("Hunt in the woods", "act", ["forage", "hunt"], { note: "a test of your aim" })}${btn("Raid a farmstead", "act", ["forage", "raid"], { odds: 55, note: "silver, or a beating" })}${btn("Fish the river", "act", ["forage", "fish"], { note: "safe, small morale gain" })}${btn("Back", "sub", [null])}</div>`;
     } else if (ui.sub === "smith") {
-      const what = { w: (o: { w: [string, number, number] }) => `+${o.w[1] * 2} damage, +${o.w[1] * 2}% to hit`, a: (o: { w: [string, number, number] }) => `enemies hit you ${o.w[1] * 5}% less`, k: () => `every man beside you gains ${CREW_KIT.hp} health, now and later` };
+      const what = {
+        w: (o: { w: [string, number, number] }) => `+${o.w[1] * 2} damage, +${o.w[1] * 2}% to hit`,
+        a: (o: { w: [string, number, number] }) => `enemies hit you ${o.w[1] * 5}% less${Math.floor(o.w[1] / 2) ? `, −${Math.floor(o.w[1] / 2)} damage` : ""}`,
+        k: () => `every man beside you gains ${CREW_KIT.hp} health, now and later`,
+      };
       const items = smithItems().map((o) => btn(`${o.t === "k" ? "For your men: " : ""}${o.w[0]}, ${o.w[2]} silver`, "act", ["buy", `${o.t}${o.i}`], { dis: G.silver < o.w[2], note: what[o.t](o) })).join("");
       h += `<p class="muted">You have ${G.silver} silver.</p><div class="actions">${items || "<p>The smith has nothing better to sell you.</p>"}${btn("Back", "sub", [null])}</div>`;
     } else if (ui.sub === "gods") {
@@ -127,7 +132,7 @@ function campView(): string {
         ${btn("Make an offering", "sub", ["gods"], { dis: none, note: "gain a god’s favour" })}
         ${btn("Bring the jarl a gift", "act", ["gift"], { dis: G.jarl || G.nid || G.silver < GIFT.price, note: G.nid ? "he takes nothing from a níðingr" : G.jarl ? "already given this camp" : `${GIFT.price} silver, reputation +${GIFT.rep}, no action used` })}
         ${G.rank >= 1 ? btn("Drill the recruits", "act", ["drill"], { dis: none, note: "reputation +2, morale −3" }) : ""}
-        ${G.rank >= RINGS.rank ? btn("Give rings to your men", "act", ["rings"], { dis: !!G.rings || G.nid || G.silver < RINGS.price, note: G.rings ? "given for the coming battle" : `${RINGS.price} silver, they strike more often in the coming battle, reputation +${RINGS.rep}, no action used` }) : ""}
+        ${G.rank >= RINGS.rank ? btn("Give rings to your men", "act", ["rings"], { dis: !!G.rings || G.nid || G.silver < RINGS.price, note: G.nid ? "your men take no rings from a níðingr" : G.rings ? "given for the coming battle" : `${RINGS.price} silver, they strike more often in the coming battle, reputation +${RINGS.rep}, no action used` }) : ""}
         ${G.rank >= 1 ? btn("Hire a spearman", "act", ["hire"], { dis: G.silver < HIRE.price || !hireSide(), note: hireSide() ? `${HIRE.price} silver, one more man beside you, no action used` : "your part of the wall is full" }) : ""}
       </div>`;
     }
@@ -169,11 +174,12 @@ function battleView(): string {
   const v = visibleIntent(), I = v.id ? INTENTS[v.id] : null;
   const kind = FOE_KINDS[f.kind ?? (f.champ ? "elite" : "levy")];
   const phone = isPhone();
-  const flash = B.flash ? `<p class="flash ${B.flash.startsWith("Badly") || B.flash.startsWith("A feint") ? "bad" : "good"}" aria-hidden="true">${B.flash}</p>` : "";
+  const flashText = esc(B.flash);
+  const flash = B.flash ? `<p class="flash ${B.flash.startsWith("Badly") || B.flash.startsWith("A feint") ? "bad" : "good"}" aria-hidden="true">${flashText}</p>` : "";
   const opened = B.opened ? '<p class="good">He is off balance: +20% to hit with your next attack.</p>' : "";
   // On a phone, what just happened goes above his move, in one line, so nothing sits between his move and your answers.
-  const news = B.opened ? `<p class="good">${B.flash ? `<b>${B.flash}</b> ` : "He is off balance: "}+20% to hit with your next attack.</p>` : flash;
-  h += `<section class="foe" aria-label="Your enemy"><div class="foe-top"><h3>${cap(f.n)}${f.champ ? ' <span class="chip bad">champion</span>' : ""}</h3><span class="muted">${remaining ? `${remaining} more behind him` : "the last one"}</span></div>
+  const news = B.opened ? `<p class="good">${B.flash ? `<b>${flashText}</b> ` : "He is off balance: "}+20% to hit with your next attack.</p>` : flash;
+  h += `<section class="foe" aria-label="Your enemy"><div class="foe-top"><h3>${esc(cap(f.n))}${f.champ ? ' <span class="chip bad">champion</span>' : ""}</h3><span class="muted">${remaining ? `${remaining} more behind him` : "the last one"}</span></div>
     <p class="muted foe-kind">${kind.note}</p>
     ${phone ? news : bar("His health", Math.max(0, f.hp), f.mx, "hp")}
     ${I ? `<div class="intent"><b>${I.t}</b><span>${I.d}</span>${v.feintSeen ? `<span class="hint seen">He shapes for ${INTENTS[v.shown!].as}, but you see through the feint.</span>` : ""}${novice ? `<span class="hint">${I.hint}</span>` : ""}</div>` : `<div class="intent"><b>You can’t read his next move.</b><span class="hint">A better skill helps you read your enemy.</span></div>`}
@@ -189,7 +195,7 @@ function battleView(): string {
   if (B.swing) {
     const s = B.swing;
     return place(`<section class="swing" aria-label="Time your blow"><p><b>${({ strike: "Strike", heavy: "Heavy blow", berserk: "Berserk" } as Record<string, string>)[s.a]}:</b> ${isPhone() ? "tap the bar" : "press"} when the red line is in the green mark. The bright centre is a perfect blow.</p>
-      <div class="swing-track" data-press="release" role="button" aria-label="Swing now"><div class="zone" style="left:${s.zone[0]}%;width:${s.zone[1] - s.zone[0]}%"></div><div class="perfect" style="left:${s.perf[0]}%;width:${s.perf[1] - s.perf[0]}%"></div><div class="marker" id="marker" style="left:${s.pos}%"></div></div>
+      <div class="swing-track" data-press="release" aria-hidden="true"><div class="zone" style="left:${s.zone[0]}%;width:${s.zone[1] - s.zone[0]}%"></div><div class="perfect" style="left:${s.perf[0]}%;width:${s.perf[1] - s.perf[0]}%"></div><div class="marker" id="marker" style="transform:translateX(${s.pos}%)"></div></div>
       <div class="actions">${btn("Swing now", "release", [], { cls: "go", key: "Space", press: true })}</div></section>`);
   }
   const [a1, b1] = dmgRange("strike"), [a2, b2] = dmgRange("heavy"), [a3, b3] = dmgRange("berserk"), [a4, b4] = dmgRange("bash");
@@ -201,7 +207,7 @@ function battleView(): string {
     ${btn("Raise your shield", "turn", ["guard"], { key: 3, cls: best("guard"), note: `+3 stamina, ${foeN("guard")}` })}
     ${btn("Shield bash", "turn", ["bash"], { key: 4, cls: best("bash"), odds: hitP("bash", true), dis: B.sta < 1, note: `1 stamina, ${a4}–${b4} damage, ${foeN("bash")}` })}
     ${btn("War-cry", "turn", ["rally"], { key: 5, dis: B.sta < 1, note: `1 stamina, morale +10, ${foeN("rally")}` })}
-    ${btn("Berserk", "turn", ["berserk"], { key: 6, odds: hitP("berserk", true), dis: G.mor < 60, note: G.mor < 60 ? "needs 60 morale" : `morale −20, ${a3}–${b3} damage` })}
+    ${btn("Berserk", "turn", ["berserk"], { key: 6, odds: hitP("berserk", true), dis: G.mor < 60, note: G.mor < 60 ? "needs 60 morale" : `morale −20, ${a3}–${b3} damage, ${foeN("berserk")}` })}
     ${btn("Withdraw", "turn", ["flee"], { key: 7, odds: withdrawP(), note: B.broken ? "no shame now your wall has broken" : G.nid ? "a second time means outlawry" : "you will be called níðingr" })}
   </div>`);
 }
@@ -217,7 +223,7 @@ function aftermathView(): string {
 function huntView(): string {
   const H = st.H!;
   return chapterHead(true) + `<section class="event" aria-label="Hunting"><p>${H.msg} ${isPhone() ? "Tap the bar" : "Loose"} when the red line is inside the green mark. A better skill gives a wider mark.</p>
-    <div class="hunt-track" data-press="loose" role="button" aria-label="Loose an arrow"><div class="zone" style="left:${H.zone[0]}%;width:${H.zone[1] - H.zone[0]}%"></div><div class="marker" id="marker" style="left:${H.pos}%"></div></div>
+    <div class="hunt-track" data-press="loose" aria-hidden="true"><div class="zone" style="left:${H.zone[0]}%;width:${H.zone[1] - H.zone[0]}%"></div><div class="marker" id="marker" style="transform:translateX(${H.pos}%)"></div></div>
     <div class="actions" style="align-items:center">${btn("Loose an arrow", "loose", [], { cls: "go", key: "Space", press: true })}<span class="arrows" aria-label="${H.arrows} arrows left">${[0, 1, 2].map((i) => `<span class="arrow${i >= H.arrows ? " spent" : ""}"></span>`).join("")}</span><span class="muted">${H.hits} hit${H.hits === 1 ? "" : "s"}</span></div></section>`;
 }
 function finaleView(): string {
@@ -336,7 +342,7 @@ function statusStrip(): string {
     <h1 class="sr">A Raider’s Life</h1>
     <div class="pstrip-top"><b>${c.year}, ${cap(c.place)}</b><span>${G.silver} silver, reputation ${G.rep}</span></div>
     <div class="pstrip-meters">${bar("Health", G.hp, maxhp(), "hp")}${B ? bar("Stamina", B.sta, maxSta(), "sta") : ""}${bar("Morale", G.mor, 100, "mo")}</div>
-    ${f ? `<div class="pstrip-foe">${bar(cap(f.n), Math.max(0, f.hp), f.mx, "hp")}</div>` : ""}
+    ${f ? `<div class="pstrip-foe">${bar(esc(cap(f.n)), Math.max(0, f.hp), f.mx, "hp")}</div>` : ""}
   </header>`;
 }
 function phoneView(): string {
@@ -350,7 +356,7 @@ function phoneView(): string {
   else body = { camp: campView, battle: battleView, aftermath: aftermathView, hunt: huntView, finale: finaleView }[G.phase as "camp"]();
   const tabs: [Tab, string][] = [["saga", G.phase === "battle" ? "Battle" : "Saga"], ["raider", "Raider"], ["map", "Map"], ["log", "Log"]];
   return `${statusStrip()}<main>${body}</main>
-    <nav class="tabs" aria-label="Sections">${tabs.map(([k, label]) => btn(label, "tab", [k], { cls: "tab", attrs: ui.tab === k ? 'aria-current="page"' : "" })).join("")}</nav>`;
+    <nav class="tabs" aria-label="Sections">${tabs.map(([k, label]) => btn(label, "tab", [k], { cls: "tab", attrs: !ui.help && ui.tab === k ? 'aria-current="page"' : "" })).join("")}</nav>`;
 }
 
 /** Desktop: show which number key picks each choice. The keys themselves are handled in actions.ts. */
@@ -370,9 +376,13 @@ function draw(): void {
   const active = document.activeElement as HTMLElement | null;
   const focusKey = active?.dataset?.key ?? null;
   const G = st.G;
+  const screen = `${G ? `${G.phase}:${G.ch}` : "title"}${ui.help ? ":help" : ""}`;
+  const prevLog = document.querySelector<HTMLElement>(".log");
+  const logScroll = prevLog && screen === lastScreen ? prevLog.scrollTop : 0;
   let h: string;
   const phone = isPhone();
   document.body.classList.toggle("phone", phone);
+  applyTheme();
   if (st.fresh.length) ui.recent = Math.min(st.fresh.length, 4);
   if (!G) h = ui.help ? `<main class="title-screen"><h1 class="sr">A Raider’s Life</h1>${helpBody("Back")}</main>` : titleView();
   else if (G.phase === "over") h = overView();
@@ -383,10 +393,15 @@ function draw(): void {
       <div class="grid"><main>${body}</main><aside>${sheet()}${mapView()}${logView()}</aside></div>`;
   }
   app.innerHTML = h;
-  if (st.fresh.length) { document.getElementById("live")!.textContent = st.fresh.slice(-3).join(" "); st.fresh = []; }
-  if (!phone && G && !ui.help && NUMBER_KEY_PHASES.includes(G.phase)) keyHints();
+  if (logScroll > 0) { const nextLog = document.querySelector<HTMLElement>(".log"); if (nextLog) nextLog.scrollTop = logScroll; }
+  if (st.fresh.length) {
+    const live = document.getElementById("live")!;
+    const msg = st.fresh.slice(-3).join(" ");
+    live.textContent = live.textContent === msg ? msg + "\u200b" : msg;
+    st.fresh = [];
+  }
+  if (!phone && G && !ui.help && (NUMBER_KEY_PHASES.includes(G.phase) || (G.phase === "battle" && !!st.B?.prompt))) keyHints();
   // A new screen starts at the top. Phones keep their own place: tabs and battles handle it below.
-  const screen = `${G ? `${G.phase}:${G.ch}` : "title"}${ui.help ? ":help" : ""}`;
   if (screen !== lastScreen) { lastScreen = screen; if (!phone) window.scrollTo(0, 0); }
   // Keep keyboard focus where the player was, or on the swing button while a swing is running.
   const swingBtn = st.B?.swing ? document.querySelector<HTMLElement>('[data-act="release"]') : null;

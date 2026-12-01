@@ -74,6 +74,9 @@ tests/
   events.test.ts    how camp events are chosen: fixed moments, story steps, weights
   boons.test.ts     legacy gifts: buying them, carrying them, what each does
   camp.test.ts      the healer, kit for a captain’s men, a hersir’s rings
+  combat.test.ts    combat odds, timed swings, feints, openings, victory and withdrawal
+  endings.test.ts   endings, scoring, skald verse, wounds and promotion
+  hunt.test.ts      the hunting minigame and its outcomes
   simulate.test.ts  plays thousands of runs with bots and checks the balance
   sim.ts            the bot and the balance report
 docs/               the screenshots at the top of this page

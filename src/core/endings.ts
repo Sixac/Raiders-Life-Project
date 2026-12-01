@@ -3,8 +3,7 @@ import type { EndingId } from "../types";
 import { CH, EDINGTON, FINALES } from "../content/tables";
 import { KEYS, store } from "../save/storage";
 import { pick } from "./random";
-import { age, g, keepLegacy, say, st } from "./state";
-import { advance } from "./camp";
+import { age, g, keepLegacy, st } from "./state";
 
 const isLate = () => g().ch > EDINGTON;
 
@@ -24,7 +23,7 @@ export const ENDINGS: Record<EndingId, Ending> = {
         ? "You are baptised at last, an old raider among the farmers of East Anglia, and live out your years on your own land."
         : "Guthrum agrees to take baptism with thirty of his men, with Alfred as his godfather. You stand among them and take land in East Anglia.")
         + (G.f.promise ? " Eadgyth stands beside you, as you promised." : "")
-        + (G.f.son ? " Your son learns to plough rather than row." : "");
+        + (G.f.son === 1 ? " Your son learns to plough rather than row." : "");
     },
     bonus: () => 24 + Math.floor(Math.max(0, g().rep) / 5) + (g().f.promise ? 15 : 0),
   },
@@ -92,12 +91,4 @@ export function ending(k: EndingId): void {
   finish(k);
 }
 
-/** After Edington, keep going with the army that crosses to Francia. */
-export function crossSea(): void {
-  const G = g();
-  if (G.phase !== "finale" || G.ch !== EDINGTON) return;
-  say("You will not kneel and you will not farm. You join the men gathering at Fulham to cross the sea.", "head");
-  G.mor += 5;
-  advance();
-}
 export const isFinale = (ch: number) => FINALES.includes(ch);

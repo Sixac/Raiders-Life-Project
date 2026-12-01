@@ -16,7 +16,7 @@
     "id": "rival2", "chapters": [3, 6], "after": "rival1", "priority": true, "when": { "flags": { "rival": 1 } },
     "text": "Hrafn is telling the whole camp that you hid behind your shield in the last fight.",
     "options": [
-      { "label": "Challenge him to a hólmganga", "check": { "stat": "fight", "diff": 1 },
+      { "label": "Challenge him to a hólmganga (strength & skill)", "check": { "stat": "fight", "diff": 1 },
         "pass": { "text": "On the island of hazel stakes, Hrafn yields at first blood. Reputation +6.", "rep": 6, "flags": { "rival": 2 } },
         "fail": { "text": "Hrafn’s axe comes down on your arm, and the camp laughs. Reputation −4.", "rep": -4, "wound": "arm", "flags": { "rival": 3 } } },
       { "label": "Let your deeds answer", "test": { "minKills": 5 },
@@ -52,7 +52,7 @@
       { "label": "Ask her name and come back the next day",
         "pass": { "text": "She lets you sit with her while she works. Morale +6.", "mor": 6, "flags": { "wife": 1 } } },
       { "label": "Leave her 3 silver", "pay": 3,
-        "pass": { "text": "She takes it without thanks, which seems fair. Reputation +1, morale +2.", "rep": 1, "mor": 2 } },
+        "pass": { "text": "She takes it without thanks, which seems fair. Silver −3, reputation +1, morale +2.", "rep": 1, "mor": 2 } },
       { "label": "Go back to the ship",
         "pass": { "text": "You go back to the ship." } }
     ]
@@ -83,8 +83,8 @@
     "options": [
       { "label": "Swear to see the child grown",
         "pass": { "text": "A son is born before the next winter, and Eadgyth names him Eadric. Morale +10.", "mor": 10, "flags": { "son": 1 } } },
-      { "label": "Pay a farmwife to keep them",
-        "pass": { "text": "Mother and child stay safe behind the army. A son, Eadric, is born that winter. Silver −5, morale +3.", "silver": -5, "mor": 3, "flags": { "son": 1 } } }
+      { "label": "Pay a farmwife to keep them (5 silver)", "pay": 5,
+        "pass": { "text": "Mother and child stay safe behind the army. A son, Eadric, is born that winter. Silver −5, morale +10, reputation +2.", "mor": 10, "rep": 2, "flags": { "son": 1 } } }
     ]
   },
   {
@@ -283,7 +283,7 @@
       { "label": "Share your food with your crew",
         "pass": { "text": "They will remember it. Health −3, morale +3, reputation +2.", "hp": -3, "mor": 3, "rep": 2 } },
       { "label": "Buy grain from a Frisian trader (8 silver)", "pay": 8,
-        "pass": { "text": "Bread, at a robber’s price. Health +4, morale +2.", "hp": 4, "mor": 2 } },
+        "pass": { "text": "Bread, at a robber’s price. Silver −8, health +4, morale +2.", "hp": 4, "mor": 2 } },
       { "label": "Tighten your belt",
         "pass": { "text": "Hunger gnaws at you. Morale −5.", "mor": -5 } }
     ]
@@ -356,7 +356,7 @@
     ]
   },
   {
-    "id": "son_spear", "chapters": [13, 14], "priority": true, "when": { "flags": { "son": 1 } },
+    "id": "son_spear", "chapters": [13, 14], "after": "child", "priority": true, "when": { "flags": { "son": 1 } },
     "text": "Your son Eadric is nearly grown, and he has been practising with a spear behind the tents. He asks to come to the shield-wall with you.",
     "options": [
       { "label": "Let him carry your spare shield behind the wall",
@@ -378,7 +378,7 @@
     ]
   },
   {
-    "id": "old_skald", "when": { "minAge": 45, "minKills": 20 },
+    "id": "old_skald", "chapters": [12, 15], "when": { "minAge": 45, "minKills": 20 },
     "text": "A young skald from Iceland wants to hear about Ashdown and Edington from a man who stood there.",
     "options": [
       { "label": "Tell it as it happened",
@@ -389,7 +389,7 @@
     ]
   },
   {
-    "id": "greybeard2", "when": { "minAge": 40 },
+    "id": "greybeard2", "chapters": [11, 15], "when": { "minAge": 40 },
     "text": "A young raider calls you grandfather in front of the whole bench.",
     "options": [
       { "label": "Teach him some respect (strength)", "check": { "stat": "str", "diff": 1 },
@@ -417,7 +417,7 @@
     "text": "A skald offers to put your name into a verse, for a price.",
     "options": [
       { "label": "Pay 3 silver", "pay": 3,
-        "pass": { "text": "Your name will be sung at the fires. Reputation +4.", "rep": 4 } },
+        "pass": { "text": "Your name will be sung at the fires. Silver −3, reputation +4.", "rep": 4 } },
       { "label": "Boast of your deeds instead (skill)", "check": { "stat": "skl", "diff": 0 },
         "pass": { "text": "Your boast rings true. Reputation +3.", "rep": 3 },
         "fail": { "text": "They laugh at you. Morale −6.", "mor": -6 } }
@@ -502,8 +502,8 @@
     "text": "A seeress throws rune-staves for anyone with silver.",
     "options": [
       { "label": "Pay 2 silver", "pay": 2, "chance": 55,
-        "pass": { "text": "She sees ravens over your enemies. Morale +8, {god}’s favour +1.", "mor": 8, "favour": "random" },
-        "fail": { "text": "She will not say what she saw. Morale −6.", "mor": -6 } },
+        "pass": { "text": "She sees ravens over your enemies. Silver −2, morale +8, {god}’s favour +1.", "mor": 8, "favour": "random" },
+        "fail": { "text": "She will not say what she saw. Silver −2, morale −6.", "mor": -6 } },
       { "label": "Walk past",
         "pass": { "text": "You walk past." } }
     ]
@@ -578,8 +578,8 @@
     "text": "A trader from Dublin offers a ring-sword for 14 silver. That is very cheap.",
     "options": [
       { "label": "Buy it", "pay": 14, "chance": 55,
-        "pass": { "text": "It is the real thing. You now carry a ring-sword.", "weapon": 3 },
-        "fail": { "text": "It snaps at the first test. The trader has already gone." } },
+        "pass": { "text": "It is the real thing. You now carry a ring-sword. Silver −14.", "weapon": 3 },
+        "fail": { "text": "It snaps at the first test. The trader has already gone. Silver −14." } },
       { "label": "Pass",
         "pass": { "text": "You let him go." } }
     ]

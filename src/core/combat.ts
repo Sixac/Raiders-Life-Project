@@ -1,7 +1,7 @@
 /* The shield-wall battle: enemy moves, timed swings, the push of the walls, mid-fight choices, loot. */
 import type { Action, Foe, IntentId, Quality, Swing } from "../types";
 import { ARMOUR, ATTACKS, BOON_EFFECT, CH, COST, CREW_STRIKE, EDINGTON, ENEMIES, FEINTS, FOE_KINDS, INTENTS, JARL_GIFT, LOOT, RANKS, RINGS, SWING } from "../content/tables";
-import { cl, pct, pick, R, roll } from "./random";
+import { cl, pct, pick, pickWeighted, R, roll } from "./random";
 import { b, cap, carries, ck, crewAll, eSkl, eStr, exposed, g, hurt, keepLegacy, maxSta, say, st, tier } from "./state";
 import { addWound, fix, promote, refillCrew } from "./life";
 import { advance } from "./camp";
@@ -21,9 +21,7 @@ export const theFoe = (f: { n: string }) => (namesHisLord(f.n) ? f.n : `the ${f.
 function pickMove(w: Partial<Record<IntentId, number>>, not?: IntentId): IntentId {
   const ks = (Object.keys(w) as IntentId[]).filter((k) => k !== not && (w[k] ?? 0) > 0);
   if (!ks.length) return not ?? "thrust";
-  let r = Math.random() * ks.reduce((t, k) => t + w[k]!, 0);
-  for (const k of ks) { r -= w[k]!; if (r < 0) return k; }
-  return ks[ks.length - 1];
+  return pickWeighted(ks, (k) => w[k]!);
 }
 
 /** Choose his next move, whether you can read it, and whether he is feinting. */
@@ -83,16 +81,18 @@ export function mods(a: Action, it: IntentId | null) {
   if (it === "charge") { if (a === "guard") o.noAttack = true; else o.foe += 10; }
   return o;
 }
-/** Your chance to hit. With useIntent, it includes what you can read of his next move. */
-export function hitP(a: Action, useIntent = false): number {
+function rawHitP(a: Action): number {
   const G = g(), B = b(), f = B.foes[B.i];
   let p = 45 + eSkl() * 4 - f.df * 4 + G.gods.odin * 3 + G.wp * 2 + (G.mor > 75 ? 5 : G.mor < 25 ? -10 : 0) + (B.opened ? 20 : 0);
   if (a === "heavy") p -= 12;
   if (a === "berserk") p += 10;
   if (a === "bash") p += 10;
+  return p;
+}
+/** Your chance to hit. With useIntent, it includes what you can read of his next move. */
+export function hitP(a: Action, useIntent = false): number {
   const seen = useIntent ? visibleIntent().id : null;
-  if (seen) p += mods(a, seen).my;
-  return cl(p, 10, 95);
+  return cl(rawHitP(a) + (seen ? mods(a, seen).my : 0), 10, 95);
 }
 export function dmgRange(a: Action): [number, number] {
   const G = g();
@@ -102,16 +102,21 @@ export function dmgRange(a: Action): [number, number] {
   if (a === "bash") { lo = 1 + Math.floor(eStr() / 3); hi = lo + 2; }
   return [lo, hi];
 }
-/** His chance to hit you. */
-export function foeP(a: Action, useIntent = false): number {
+function rawFoeP(a: Action, mor = g().mor): number {
   const G = g(), B = b(), f = B.foes[B.i];
-  let p = ENEMIES.hitBase + tier() * 2 + (f.champ ? 6 : 0) - ARMOUR[G.ar][1] * 5 + exposed() * 10 + (B.broken ? 10 : 0) + (G.mor < 25 ? 8 : 0);
+  let p = ENEMIES.hitBase + tier() * 2 + (f.champ ? 6 : 0) - ARMOUR[G.ar][1] * 5 + exposed() * 10 + (B.broken ? 10 : 0) + (mor < 25 ? 8 : 0);
   if (a === "guard") p -= 28;
   if (a === "rally") p += 12;
   if (a === "berserk") p += 8;
+  return p;
+}
+/** His chance to hit you. */
+export function foeP(a: Action, useIntent = false): number {
+  const G = g();
+  // War-cry raises morale before he strikes; berserk spends morale before he strikes back.
+  const mor = a === "rally" ? Math.min(100, G.mor + 10) : a === "berserk" ? G.mor - 20 : G.mor;
   const seen = useIntent ? visibleIntent().id : null;
-  if (seen) p += mods(a, seen).foe;
-  return cl(p, 5, 92);
+  return cl(rawFoeP(a, mor) + (seen ? mods(a, seen).foe : 0), 5, 92);
 }
 export const withdrawP = () => (b().broken ? 90 : cl(40 + eSkl() * 3, 10, 80));
 export const skimP = () => cl(40 + eSkl() * 5, 10, 85);
@@ -150,13 +155,14 @@ function killCrew(c: { n: string }, m: string[]): void {
     const arr = G.crew[side], j = arr.findIndex((x) => x === c);
     if (j < 0) continue;
     arr.splice(j, 1); B.lost.push(c.n); G.mor -= 6; B.line--;
+    if (c.n === "Eadric" && G.f.son === 1) G.f.son = 2;
     m.push(arr.length ? `${c.n} falls, and the line closes up. Morale −6.` : `${c.n} falls, and your ${side === "L" ? "left" : "right"} side lies open. Morale −6.`);
   }
 }
 /** Returns true when that was the last foe. */
 function foeFalls(f: Foe, m: string[]): boolean {
   const G = g(), B = b();
-  G.kills++; B.kills++; B.line++;
+  G.kills++; B.kills++; B.line++; B.opened = false;
   if (f.champ) B.champKilled = true;
   m.push(`${cap(theFoe(f))} falls.`);
   B.i++;
@@ -191,23 +197,27 @@ export function resolve(a: Action, q: Quality): void {
   if (fooled) m.push(`It was a feint: ${INTENTS[it].reveal}.`);
   if (a === "flee") {
     if (pct(withdrawP())) return withdraw();
+    B.opened = false;
     m.push("You try to back out of the line, but the press of bodies holds you.");
   } else if (a === "guard") {
     B.sta = Math.min(maxSta(), B.sta + 3);
+    B.opened = false;
     if (it === "overhead") { B.opened = true; B.flash = "Blocked! He is open."; m.push("His overhead blow thuds into your raised shield and leaves him wide open."); }
     else if (it === "charge") { B.opened = true; B.line++; B.flash = "Braced! He is open."; m.push("His horse shies from your braced shields, and he is left open as it wheels."); }
     else if (it === "hook") m.push("He hooks your raised shield and drags it down.");
     else m.push("You lock shields with your neighbours and get your breath back.");
   } else if (a === "rally") {
-    G.mor += 10;
+    G.mor += 10; B.opened = false;
     crewAll().forEach((c) => (c.hp = Math.min(c.mx, c.hp + 1)));
     m.push("Your war-cry steadies the wall. Morale +10.");
     if (pct(50)) { B.line++; m.push("The wall takes a step forward."); }
   } else {
+    // Compute odds before berserk spends morale so the roll matches what the button showed.
+    const base = cl(rawHitP(a) + o.my, 10, 95);
+    const p = q === "perfect" || q === "poor" ? cl(base + SWING[q].hit, 5, 98) : base;
     if (a === "berserk") G.mor -= 20;
-    const p = hitP(a) + o.my + SWING[q ?? "good"].hit;
     B.opened = false;
-    if (pct(cl(p, 5, 98))) {
+    if (pct(p)) {
       const [lo, hi] = dmgRange(a);
       let d = lo + R(hi - lo + 1);
       if (q === "perfect") { d = Math.ceil(d * SWING.perfect.dmg); B.flash = "A perfect blow!"; }
@@ -235,7 +245,7 @@ export function resolve(a: Action, q: Quality): void {
     if (foeFalls(f, m)) { say(m.join(" ")); return victory(false); }
   }
   if (!killed && !o.noAttack) {
-    if (pct(cl(foeP(a) + o.foe, 5, 95))) {
+    if (pct(cl(rawFoeP(a) + o.foe, 5, 92))) {
       const d = Math.max(1, f.atk + (it === "overhead" ? 2 : it === "charge" ? 4 : 0) + R(3) - Math.floor(ARMOUR[G.ar][1] / 2) + (a === "berserk" ? 2 : 0) - (a === "guard" ? 1 : 0));
       G.hp -= d;
       m.push(`${cap(theFoe(f))} wounds you for ${d}.`);
@@ -298,7 +308,7 @@ export const PROMPTS: Record<string, Prompt> = {
     o: [
       { l: "Go for the banner (strength)", p: () => ck(eStr(), 2), f: () => roll(ck(eStr(), 2),
         () => { b().line += 3; g().rep += 4; return "You tear down their banner, and their line wavers. Reputation +4."; },
-        () => { hurt(6); if (pct(35)) addWound(); return "His guards cut you back into the wall. Health −6."; }) },
+        () => { hurt(6); if (g().hp > 0 && pct(35)) addWound(); return "His guards cut you back into the wall. Health −6."; }) },
       { l: "Stay in the wall", f: () => "You let it go." },
     ],
   },
@@ -352,6 +362,7 @@ function victory(rout: boolean): void {
   if (B.lost.length) say(`You lost ${B.lost.join(", ")} from your part of the wall.`, "bad");
   st.B = null; G.rings = false;
   promote(); refillCrew();
+  if (fix()) return;
   if (isFinale(G.ch)) {
     const edington = G.ch === 7;
     say(edington ? "Around you the Danish line gives way. Alfred holds the field at Edington." : "Edward’s men pull back south. The summer’s fighting is over.", edington ? "bad" : "good");
@@ -372,6 +383,7 @@ function withdraw(): void {
   if (G.f.oath) { G.rep -= 4; delete G.f.oath; say("Your Yule oath is broken. Reputation −4.", "bad"); }
   st.B = null; G.rings = false;
   refillCrew();
+  if (fix()) return;
   if (isFinale(G.ch)) { G.phase = "finale"; return; }
   advance();
 }

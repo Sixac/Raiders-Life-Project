@@ -2,16 +2,26 @@
 import { st } from "../core/state";
 import { huntSpeed } from "../core/camp";
 import { swingSpeed } from "../core/combat";
+import { isPhone } from "./layout";
+import { ui } from "./ui-state";
 
 let raf = 0;
 let running: "" | "hunt" | "swing" = "";
-const reduced = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+let marker: HTMLElement | null = null;
+const reducedMq = typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+const reduced = () => !!reducedMq?.matches;
 
 /** Start or stop the animation loop to match the current state. Called after every render. */
 export function syncMotion(): void {
-  const want = st.H && st.G?.phase === "hunt" ? "hunt" : st.B?.swing ? "swing" : "";
+  const visible = !ui.help && (!isPhone() || ui.tab === "saga");
+  const want = !visible ? "" : st.H && st.G?.phase === "hunt" ? "hunt" : st.B?.swing ? "swing" : "";
+  marker = document.getElementById("marker");
   if (want === running) return;
   cancelAnimationFrame(raf);
+  if (!want) {
+    if (st.H) st.H.t = 0;
+    if (st.B?.swing) st.B.swing.t = 0;
+  }
   running = want;
   if (want) raf = requestAnimationFrame(loop);
 }
@@ -25,7 +35,7 @@ function loop(ts: number): void {
   o.pos += o.dir * speed * dt;
   if (o.pos >= 100) { o.pos = 100; o.dir = -1; }
   if (o.pos <= 0) { o.pos = 0; o.dir = 1; }
-  const m = document.getElementById("marker");
-  if (m) m.style.left = o.pos + "%";
+  if (!marker || !marker.isConnected) marker = document.getElementById("marker");
+  if (marker) marker.style.transform = `translateX(${o.pos}%)`;
   raf = requestAnimationFrame(loop);
 }
