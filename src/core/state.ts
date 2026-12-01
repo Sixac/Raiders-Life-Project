@@ -16,7 +16,7 @@ export const st = {
 };
 
 function defaultLegacy(): Legacy {
-  return { pts: 0, own: [], carry: [], slots: BOON_SLOTS.base, seen: {}, best: 0, runs: 0, fought: 0, timing: true, layout: "auto" };
+  return { pts: 0, own: [], carry: [], slots: BOON_SLOTS.base, seen: {}, best: 0, runs: 0, fought: 0, timing: true, layout: "auto", theme: "system" };
 }
 /**
  * Legacy as any earlier version saved it, with whatever is missing or impossible put right,
@@ -37,6 +37,7 @@ export function soundLegacy(saved: unknown): Legacy {
     seen: Object.fromEntries(Object.entries(obj(s.seen)).filter(([, v]) => v === true)) as Record<string, boolean>,
     timing: s.timing !== false,
     layout: s.layout === "phone" || s.layout === "desktop" ? s.layout : "auto",
+    theme: s.theme === "light" || s.theme === "dark" ? s.theme : "system",
   };
 }
 export function loadLegacy(): void {

@@ -35,6 +35,13 @@ describe("save codes", () => {
     expect(back.run?.G.acts).toBe(0);
     expect(back.run?.B).toBeNull();
   });
+  it("bring a saga saved mid-hunt back to camp with the camp action returned", async () => {
+    const b = bundle();
+    b.run!.G.phase = "hunt"; b.run!.G.acts = 2;
+    const back = await decodeSave(await encodeSave(b));
+    expect(back.run?.G.phase).toBe("camp");
+    expect(back.run?.G.acts).toBe(3);
+  });
   it("refuse text that is not a save code", async () => {
     await expect(decodeSave("hello")).rejects.toThrow(SaveCodeError);
     await expect(decodeSave("hello")).rejects.toThrow(/isn’t a save code/);
@@ -43,11 +50,24 @@ describe("save codes", () => {
     const code = await encodeSave(bundle());
     await expect(decodeSave(code.slice(0, code.length >> 1))).rejects.toThrow(/damaged or incomplete/);
   });
+  it("refuse a compressed payload that expands past the size limit", async () => {
+    const huge = new Uint8Array(300 * 1024).fill(65); // compresses to < 1 KB
+    const piped = new Blob([huge]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+    const compressed = new Uint8Array(await new Response(piped).arrayBuffer());
+    let bin = "";
+    for (const byte of compressed) bin += String.fromCharCode(byte);
+    const bomb = "RL1:" + btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    await expect(decodeSave(bomb)).rejects.toThrow(/damaged or incomplete/);
+  });
   it("refuse impossible values instead of loading them", async () => {
     for (const change of [
       (b: SaveBundle) => { b.run!.G.ch = 99; },
       (b: SaveBundle) => { b.run!.G.ev = "no-such-event"; },
       (b: SaveBundle) => { (b.run!.G as unknown as Record<string, unknown>).hp = "lots"; },
+      (b: SaveBundle) => { b.run!.G.hp = 0; },
+      (b: SaveBundle) => { b.run!.G.silver = -5; },
+      (b: SaveBundle) => { b.run!.G.end = 0; },
+      (b: SaveBundle) => { b.run!.G.crew.L[0].mx = 0; },
       (b: SaveBundle) => { (b.legacy.own as string[]).push("no-such-gift"); },
       (b: SaveBundle) => { b.legacy.carry = ["skl"]; },                      // carried but not owned
       (b: SaveBundle) => { b.legacy.slots = 9; },
@@ -58,11 +78,19 @@ describe("save codes", () => {
       await expect(decodeSave(plain(b))).rejects.toThrow(/different game or a newer version/);
     }
   });
+  it("clamp legacy saves whose morale drifted above 100 or below 0", async () => {
+    const b = bundle();
+    b.run!.G.mor = 110;
+    expect((await decodeSave(plain(b))).run?.G.mor).toBe(100);
+    b.run!.G.mor = -10;
+    expect((await decodeSave(plain(b))).run?.G.mor).toBe(0);
+  });
   it("read a code made under the first legacy rules, with its perks as gifts", async () => {
     const old = { legacy: { pts: 7, best: 250, runs: 3, fought: 12, up: { str: 2, skl: 1, end: 0, hoard: 0 }, seen: {}, timing: true, layout: "auto" }, run: null };
     const back = await decodeSave(plain(old));
     expect(back.legacy.own).toEqual(["str", "skl"]);
     expect(back.legacy.pts).toBe(7);
+    expect(back.legacy.theme).toBe("system");
   });
   it("load a legacy with no saga in progress", async () => {
     const back = await decodeSave(await encodeSave({ legacy: st.L, run: null }));

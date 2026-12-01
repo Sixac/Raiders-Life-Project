@@ -1,30 +1,66 @@
 /* Every button runs one of these by name (see btn() in html.ts). The page re-renders after each. */
-import type { BoonId } from "../types";
+import type { Action, BoonId, EndingId } from "../types";
 import { KEYS, SAVE_VERSION, store } from "../save/storage";
 import { readSaved } from "../save/local";
 import { buyBoonSlot, chooseBoon, keepLegacy, loadLegacy, st } from "../core/state";
-import { act, loose, newGame } from "../core/camp";
+import { act, crossSea, loose, newGame, type CampAction } from "../core/camp";
 import { choose } from "../core/events";
 import { answer, loot, march, release, turn } from "../core/combat";
-import { crossSea, ending } from "../core/endings";
+import { ending } from "../core/endings";
 import { decodeSave, encodeSave, SaveCodeError, type SaveBundle, type SavedRun } from "../core/savecode";
 import { sagaSummary } from "../core/summary";
 import { canonicalUrl, canShareSheet, copyText } from "./share";
 import { freshUiName, ui, type Tab } from "./ui-state";
-import { LAYOUTS } from "./layout";
+import { isPhone, LAYOUTS, THEMES } from "./layout";
 import { fail, NUMBER_KEY_PHASES, render } from "./render";
+
+export interface ActionArgs {
+  act: [CampAction] | [CampAction, string];
+  choose: [number];
+  march: [];
+  turn: [Action];
+  answer: [number];
+  release: [];
+  loot: ["take" | "skim"];
+  ending: [EndingId];
+  crossSea: [];
+  loose: [];
+  sub: [string | null];
+  dismiss: [string];
+  toggleTiming: [];
+  cycleLayout: [];
+  cycleTheme: [];
+  tab: [Tab];
+  help: [];
+  dismissProblem: [];
+  eraseRun: [];
+  boon: [BoonId];
+  boonSlot: [];
+  reroll: [];
+  continueRun: [];
+  begin: [];
+  copySave: [];
+  toggleImport: [];
+  loadSave: [];
+  confirmImport: [];
+  cancelImport: [];
+  shareSaga: [];
+  toMenu: [];
+}
+export type ActionName = keyof ActionArgs;
 
 /** Take up a saved run. It has already been checked and repaired (see checkLocalRun). */
 export function loadRun(s: SavedRun): void {
   st.G = s.G; st.B = s.B; st.H = null;
 }
 
-const ACTIONS: Record<string, (...args: never[]) => unknown> = {
+const ACTIONS: { [K in ActionName]: (...args: ActionArgs[K]) => unknown } = {
   act, choose, march, turn, answer, release, loot, ending, crossSea, loose,
   sub: (s: string | null) => { ui.sub = s; },
   dismiss: (k: string) => { st.L.seen[k] = true; keepLegacy(); },
   toggleTiming: () => { st.L.timing = !st.L.timing; keepLegacy(); },
   cycleLayout: () => { st.L.layout = LAYOUTS[(LAYOUTS.indexOf(st.L.layout) + 1) % LAYOUTS.length]; keepLegacy(); },
+  cycleTheme: () => { st.L.theme = THEMES[(THEMES.indexOf(st.L.theme) + 1) % THEMES.length]; keepLegacy(); },
   tab: (t: Tab) => { ui.tab = t; ui.help = false; window.scrollTo(0, 0); },
   help: () => { ui.help = !ui.help; window.scrollTo(0, 0); },
   dismissProblem: () => { ui.problem = ""; },
@@ -32,7 +68,7 @@ const ACTIONS: Record<string, (...args: never[]) => unknown> = {
   boon: (id: BoonId) => { chooseBoon(id); },
   boonSlot: () => { buyBoonSlot(); },
   reroll: () => { freshUiName(); },
-  continueRun: () => { const { run } = readSaved(); if (run) { loadRun(run); Object.assign(ui, { tab: "saga", recent: 0, saveMsg: "", problem: "" }); } },
+  continueRun: () => { const { run } = readSaved(); if (run) { loadRun(run); Object.assign(ui, { tab: "saga", recent: 0, confirmNew: false, saveMsg: "", problem: "" }); } },
   begin: () => {
     if (readSaved().run && !ui.confirmNew) { ui.confirmNew = true; return; }
     ui.confirmNew = false;
@@ -79,12 +115,12 @@ const ACTIONS: Record<string, (...args: never[]) => unknown> = {
   toMenu: () => {
     if (st.G && st.G.phase !== "over") store.save(KEYS.run, { v: SAVE_VERSION, G: st.G, B: st.B ? { ...st.B, swing: null } : null });
     st.G = null; st.B = null; st.H = null;
-    Object.assign(ui, { shareMsg: "", shareText: "", help: false });
+    Object.assign(ui, { confirmNew: false, shareMsg: "", shareText: "", help: false });
   },
 };
 
 export function run(name: string, args: unknown[] = []): void {
-  const fn = ACTIONS[name] as ((...a: unknown[]) => unknown) | undefined;
+  const fn = ACTIONS[name as ActionName] as ((...a: unknown[]) => unknown) | undefined;
   if (!fn) return;
   const actsBefore = st.G?.acts;
   let result: unknown;
@@ -92,8 +128,8 @@ export function run(name: string, args: unknown[] = []): void {
   try { result = fn(...args); } catch (e) { fail(e); return; }
   // Copying, sharing and save codes finish a moment later; draw again when they do.
   if (result instanceof Promise) result.finally(render);
-  // Close a camp sub-menu once an action has been used up, or on anything other than a tip.
-  if (name === "act" ? st.G?.acts !== actsBefore : !["sub", "dismiss", "tab", "cycleLayout", "toggleTiming", "help"].includes(name)) ui.sub = null;
+  // Close a camp sub-menu once an action has been used up, or on anything other than a tip/setting.
+  if (name === "act" ? st.G?.acts !== actsBefore : !["sub", "dismiss", "tab", "cycleLayout", "cycleTheme", "toggleTiming", "help"].includes(name)) ui.sub = null;
   render();
 }
 
@@ -120,11 +156,13 @@ export function bindInput(): void {
     if (t.id === "importCode") ui.importText = t.value;
   });
   document.addEventListener("keydown", (e) => {
-    if (["INPUT", "TEXTAREA"].includes((e.target as HTMLElement).tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.repeat || ["INPUT", "TEXTAREA"].includes((e.target as HTMLElement).tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
     // The question mark opens and closes the How to play page; Escape closes it.
     if (e.key === "?" || (e.key === "Escape" && ui.help)) { e.preventDefault(); run("help"); return; }
     const G = st.G;
     if (!G || ui.help) return;
+    if (isPhone() && ui.tab !== "saga") return;
+    if (e.key === "Escape" && G.phase === "camp" && ui.sub) { e.preventDefault(); run("sub", [null]); return; }
     // In camp, at the hoard and at an ending, number keys pick from the choices on screen and 0 marches.
     if (NUMBER_KEY_PHASES.includes(G.phase) && /^[0-9]$/.test(e.key)) {
       const el = e.key === "0" ? document.querySelector<HTMLButtonElement>("main .march .btn") : document.querySelectorAll<HTMLButtonElement>("main .actions .btn")[Number(e.key) - 1];
@@ -136,6 +174,11 @@ export function bindInput(): void {
     const B = st.B;
     if (G.phase !== "battle" || !B) return;
     if (B.swing && go) { e.preventDefault(); run("release"); return; }
+    if (B.prompt && /^[1-9]$/.test(e.key)) {
+      const el = document.querySelectorAll<HTMLButtonElement>("main section.event .actions .btn")[Number(e.key) - 1];
+      if (el && !el.disabled) { e.preventDefault(); el.click(); }
+      return;
+    }
     if (!B.swing && !B.prompt && /^[1-7]$/.test(e.key)) {
       const el = document.querySelectorAll<HTMLButtonElement>("#battle-actions .btn")[Number(e.key) - 1];
       if (el && !el.disabled) { e.preventDefault(); el.click(); }

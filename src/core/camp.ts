@@ -1,6 +1,6 @@
 /* A new run, camp actions, the hunting minigame and moving on between chapters. */
 import type { BoonId, GodId, Stat } from "../types";
-import { ARMOUR, BOON_EFFECT, BOONS, CH, CREW_KIT, CREW_KITS, EVENT_BY_ID, FRANKISH_FROM, GIFT, GODS, HEALER, HIRE, RANKS, RINGS, STATS, TRAINING, WEAPONS, WOUNDS, type Gear } from "../content/tables";
+import { ARMOUR, BOON_EFFECT, BOONS, CH, CREW_KIT, CREW_KITS, EDINGTON, EVENT_BY_ID, FRANKISH_FROM, GIFT, GODS, HEALER, HIRE, RANKS, RINGS, STATS, TRAINING, WEAPONS, WOUNDS, type Gear } from "../content/tables";
 import { cl, pct, R } from "./random";
 import { age, carries, crewAll, eSkl, g, hurt, listOf, maxhp, mkCrew, randomName, say, st, withArticle } from "./state";
 import { addWound, fix, wallCap } from "./life";
@@ -49,9 +49,9 @@ const isFixed = (id: string | null) => !!(id && EVENT_BY_ID[id].priority);
 function spend(): void {
   const G = g();
   G.acts--;
+  if (fix()) return;
   // If that one was a fixed moment or a story step as well, one more follows the next action.
   if (G.mid && !G.ev && G.acts <= RANKS[G.rank].acts - 2) { G.ev = drawEvent(); G.mid = isFixed(G.ev); }
-  fix();
 }
 
 /** Chance that training raises a stat: it gets harder as the stat grows (see TRAINING). */
@@ -155,7 +155,7 @@ export function act(k: CampAction, x?: string): void {
     case "forage":
       if (x === "raid") {
         if (pct(55)) { G.silver += 6; say("You raid a farmstead and drive off its pigs. Silver +6."); }
-        else { hurt(5); G.rep -= 1; if (pct(25)) addWound(); say("The farmers fight back with pitchforks. Health −5, reputation −1."); }
+        else { hurt(5); G.rep -= 1; if (G.hp > 0 && pct(25)) addWound(); say("The farmers fight back with pitchforks. Health −5, reputation −1."); }
         return spend();
       }
       if (x === "fish") {
@@ -237,4 +237,13 @@ export function advance(): void {
   if (before < 45 && now >= 45) { G.end = Math.max(1, G.end - 1); G.hp = Math.min(G.hp, maxhp()); say(`You are ${now} now, and your knees ache on cold mornings. Endurance −1.`, "bad"); }
   if (before < 52 && now >= 52) { G.str = Math.max(1, G.str - 1); say(`At ${now} your sword arm is not what it was. Strength −1.`, "bad"); }
   startCamp();
+}
+
+/** After Edington, keep going with the army that crosses to Francia. */
+export function crossSea(): void {
+  const G = g();
+  if (G.phase !== "finale" || G.ch !== EDINGTON) return;
+  say("You will not kneel and you will not farm. You join the men gathering at Fulham to cross the sea.", "head");
+  G.mor += 5;
+  advance();
 }

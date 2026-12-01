@@ -1,5 +1,6 @@
 /* Small HTML helpers shared by the views. */
 import { cl } from "../core/random";
+import type { ActionArgs, ActionName } from "./actions";
 
 export const esc = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
@@ -22,7 +23,12 @@ export interface BtnOpts {
  * A button that runs a named action from ui/actions.ts with the given arguments.
  * data-key identifies the button across re-renders so keyboard focus can be restored.
  */
-export function btn(label: string, action: string, args: (string | number | null)[] = [], o: BtnOpts = {}): string {
+export function btn<K extends ActionName>(
+  label: string,
+  action: K,
+  ...rest: ActionArgs[K] extends [] ? [args?: [], o?: BtnOpts] : [args: ActionArgs[K], o?: BtnOpts]
+): string {
+  const [args = [], o = {}] = rest;
   const a = esc(JSON.stringify(args));
   return `<button type="button" class="btn ${o.cls || ""}" data-act="${action}" data-args="${a}" data-key="${esc(action)}${a}"${o.press ? ` data-press="${action}"` : ""}${o.attrs ? " " + o.attrs : ""}${o.dis ? " disabled" : ""}>`
     + `<span class="row1">${o.key !== undefined ? `<span class="key" aria-hidden="true">${o.key}</span>` : ""}<span>${label}</span>${o.odds != null ? `<span class="odds">${o.odds}%</span>` : ""}</span>`

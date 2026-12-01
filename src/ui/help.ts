@@ -26,7 +26,7 @@ export function helpHtml(phone: boolean): string {
     <h3>Your raider</h3>
     <dl>${stats}
       <dt>Morale</dt><dd>Above 75 you hit 5% more often. Below 30 you cannot train. Below 25 you hit 10% less often and enemies hit you 8% more. Going berserk needs 60.</dd>
-      <dt>Stamina</dt><dd>Attacks, bashes and war-cries spend it (a heavy blow costs ${COST.heavy}). Raising your shield wins back 3.</dd>
+      <dt>Stamina</dt><dd>Strikes, heavy blows, bashes and war-cries spend it (a heavy blow costs ${COST.heavy}; going berserk costs morale instead). Raising your shield wins back 3.</dd>
       <dt>Wounds</dt><dd>Each lowers one thing until it mends. They mend as chapters pass, and resting speeds them up.</dd>
     </dl>
 
@@ -35,7 +35,7 @@ export function helpHtml(phone: boolean): string {
     <dl>
       <dt>Train</dt><dd>Costs ${TRAINING.morale} morale. It ${easy.pct >= 100 ? "always works" : `works ${easy.pct}% of the time`} while the stat is below ${easy.below}, then ${mid.pct}% of the time below ${mid.below} and ${hard.pct}% below ${hard.below}.</dd>
       <dt>Feast, rest, forage</dt><dd>Feasting and fishing raise morale. Resting heals you and mends your worst wound a little. Hunting and raiding are gambles.</dd>
-      <dt>The smith</dt><dd>Each better weapon adds 2 damage and 2% to hit. Each better armour makes enemies hit you 5% less often.</dd>
+      <dt>The smith</dt><dd>Each better weapon adds 2 damage and 2% to hit. Each better armour makes enemies hit you 5% less often, and mail cuts their damage by 1.</dd>
       <dt>The healer</dt><dd>${HEALER.price} silver buys ${HEALER.hp} health once each camp, without using an action.</dd>
       <dt>The jarl and your men</dt><dd>A gift to the jarl (${GIFT.price} silver) earns ${GIFT.rep} reputation once each camp, and a hired spearman (${HIRE.price} silver) stands beside you in the wall. Neither uses an action. A ${RANKS[CREW_KIT.rank].n.toLowerCase()} can buy kit for his men at the smith: each step adds ${CREW_KIT.hp} health to every man beside him. A ${RANKS[RINGS.rank].n.toLowerCase()} can give them rings before a battle (${RINGS.price} silver), and they strike more often in it.</dd>
       <dt>Offerings</dt><dd>Each raises a god’s favour by one, up to three, and every favour fades by one each chapter. With no favour at all you may lose heart.</dd>
@@ -52,7 +52,7 @@ export function helpHtml(phone: boolean): string {
       <dt>The push of the walls</dt><dd>Kills, shield bashes and war-cries push their wall back. Fallen neighbours and shoves you fail to answer push yours. Break their wall and the battle is won at once. If yours breaks, enemies hit you more often, but you may withdraw without shame.</dd>
       <dt>Your neighbours</dt><dd>They cover your sides. Each side left open lets enemies hit you 10% more often.</dd>
       <dt>Berserk</dt><dd>Costs 20 morale: double damage and 10% more to hit, but he hits you more easily too.</dd>
-      <dt>Withdrawing</dt><dd>Leave the wall while it still stands and you are called níðingr: no promotion and no gifts from the jarl until you hold your place through a battle you win. Do it twice and you are outlawed.</dd>
+      <dt>Withdrawing</dt><dd>Leave the wall while it still stands and you are called níðingr: no promotion, no gifts to or from the jarl, and no arm-rings for your men until you hold your place through a battle you win. Do it twice and you are outlawed.</dd>
     </dl>
 
     <h3>Rank</h3>

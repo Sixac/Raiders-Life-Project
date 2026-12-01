@@ -13,6 +13,7 @@ export type Quality = "perfect" | "good" | "poor" | null;
 /** Legacy gifts: bought with legacy points, kept for every raider after. See BOONS in content/tables.ts. */
 export type BoonId = "str" | "skl" | "end" | "hoard" | "spear" | "jerkin" | "herbs" | "lungs" | "wolf" | "heart";
 export type Layout = "auto" | "phone" | "desktop";
+export type Theme = "system" | "light" | "dark";
 export type LogClass = "" | "head" | "good" | "bad";
 
 export interface Crew { n: string; hp: number; mx: number }
@@ -126,6 +127,8 @@ export interface Legacy {
   timing: boolean;
   /** Screen layout: automatic switches to the phone layout on narrow screens. */
   layout: Layout;
+  /** Colour scheme: system follows the device preference. */
+  theme: Theme;
 }
 
 /* ---------- content ---------- */

@@ -81,7 +81,7 @@ export const RINGS = { rank: 4, price: 25, rep: 2, strike: 20 };
 /** How often one of your neighbours lands a blow of his own each round (percent). */
 export const CREW_STRIKE = 20;
 
-/** [name, tier, price]. Weapon tier adds 2 damage and 2% to hit; armour tier cuts enemy hits by 5%. */
+/** [name, tier, price]. Weapon tier adds 2 damage and 2% to hit; armour tier cuts enemy hits by 5% and mail cuts damage by 1. */
 export type Gear = [string, number, number];
 export const WEAPONS: Gear[] = [["rusty seax", 0, 0], ["ash spear", 1, 8], ["bearded axe", 2, 18], ["ring-sword", 3, 34], ["Frankish blade", 4, 48]];
 export const ARMOUR: Gear[] = [["wool tunic", 0, 0], ["leather jerkin", 1, 10], ["mail byrnie", 2, 22], ["mail and iron helm", 3, 38]];
