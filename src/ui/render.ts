@@ -1,6 +1,6 @@
 /* All screens. render() rebuilds the page from state after every action. */
-import type { Action, BoonId, EndingId, Stat } from "../types";
-import { ARMOUR, BOON_SLOTS, BOONS, CH, CREW_KIT, CREW_KITS, EDINGTON, EVENT_BY_ID, FOE_KINDS, GIFT, GODS, HEALER, HIRE, INTENTS, RANKS, RINGS, STATS, TRAINING, WEAPONS, WOUNDS } from "../content/tables";
+import type { Action, BackgroundId, BoonId, EndingId, Stat } from "../types";
+import { ARMOUR, BACKGROUNDS, BOON_SLOTS, BOONS, CH, CREW_KIT, CREW_KITS, EDINGTON, EVENT_BY_ID, FOE_KINDS, GIFT, GODS, HEALER, HIRE, INTENTS, RANKS, RINGS, STATS, TRAINING, WEAPONS, WOUNDS } from "../content/tables";
 import { readSaved } from "../save/local";
 import { age, b, cap, eSkl, eStr, exposed, g, listOf, maxhp, maxSta, nextBoonPrice, saveRun, st, withArticle } from "../core/state";
 import { cl } from "../core/random";
@@ -59,6 +59,7 @@ function sheet(): string {
   if (G.f.oath) chips.push(`<span class="chip">Yule oath: kill the next champion</span>`);
   if (G.f.ford) chips.push(`<span class="chip good">Wulfstan’s ford</span>`);
   if (G.rings) chips.push(`<span class="chip good">Rings given: your men strike more often</span>`);
+  if (G.bg) chips.push(`<span class="chip" title="${BACKGROUNDS[G.bg].d}">${BACKGROUNDS[G.bg].n}</span>`);
   G.boons?.forEach((id) => chips.push(`<span class="chip" title="${BOONS[id].d}">${BOONS[id].n}</span>`));
   const pips = (v: number) => `<span class="pips" role="img" aria-label="${v} of 3">${[0, 1, 2].map((i) => `<span class="pip${i < v ? " on" : ""}"></span>`).join("")}</span>`;
   return `<section class="panel" aria-label="Your raider">
@@ -173,6 +174,7 @@ function battleView(): string {
   // Only what the raider can tell: the move he shows, or the real one behind a feint you saw through.
   const v = visibleIntent(), I = v.id ? INTENTS[v.id] : null;
   const kind = FOE_KINDS[f.kind ?? (f.champ ? "elite" : "levy")];
+  const rule = CH[G.ch].rule;
   const phone = isPhone();
   const flashText = esc(B.flash);
   const flash = B.flash ? `<p class="flash ${B.flash.startsWith("Badly") || B.flash.startsWith("A feint") ? "bad" : "good"}" aria-hidden="true">${flashText}</p>` : "";
@@ -181,6 +183,7 @@ function battleView(): string {
   const news = B.opened ? `<p class="good">${B.flash ? `<b>${flashText}</b> ` : "He is off balance: "}+20% to hit with your next attack.</p>` : flash;
   h += `<section class="foe" aria-label="Your enemy"><div class="foe-top"><h3>${esc(cap(f.n))}${f.champ ? ' <span class="chip bad">champion</span>' : ""}</h3><span class="muted">${remaining ? `${remaining} more behind him` : "the last one"}</span></div>
     <p class="muted foe-kind">${kind.note}</p>
+    ${rule ? `<p class="muted">${rule}</p>` : ""}
     ${phone ? news : bar("His health", Math.max(0, f.hp), f.mx, "hp")}
     ${I ? `<div class="intent"><b>${I.t}</b><span>${I.d}</span>${v.feintSeen ? `<span class="hint seen">He shapes for ${INTENTS[v.shown!].as}, but you see through the feint.</span>` : ""}${novice ? `<span class="hint">${I.hint}</span>` : ""}</div>` : `<div class="intent"><b>You can’t read his next move.</b><span class="hint">A better skill helps you read your enemy.</span></div>`}
     ${phone ? "" : opened + pushView()}</section>`;
@@ -270,7 +273,7 @@ function savesPanel(): string {
     ${ui.importOpen ? `<div class="field"><label for="importCode">Paste a save code</label><textarea id="importCode" class="code" rows="4" spellcheck="false" autocomplete="off">${esc(ui.importText)}</textarea></div>
       <div class="actions">${btn("Load this save", "loadSave")}</div>` : ""}
     ${ui.importError ? `<p class="bad" role="alert">${ui.importError}</p>` : ""}
-    ${ui.pendingImport ? `<p class="bad">This replaces the legacy points${ui.pendingImport.run ? " and the saga" : ""} saved in this browser${ui.pendingImport.run ? `, with ${esc(ui.pendingImport.run.G.name)} at ${CH[ui.pendingImport.run.G.ch].place} (${CH[ui.pendingImport.run.G.ch].year})` : ""}.</p>
+    ${ui.pendingImport ? `<p class="bad">${importWarning(ui.pendingImport)}</p>
       <div class="actions">${btn("Replace my save", "confirmImport", [], { cls: "go" })}${btn("Cancel", "cancelImport")}</div>` : ""}
   </section>`;
 }
@@ -302,15 +305,45 @@ function legacyPanel(): string {
   </section>`;
 }
 
+/** What a save warning looks like on the title screen and during play. */
+function saveBanners(): string {
+  const clash = st.storageClash
+    ? `<section class="panel" role="alert"><h2>Another window changed the save</h2>
+      <p>This browser’s save was written from another tab or window. This one will not overwrite it. Reload to use the newer progress. Copy a save code first if this window has a saga you want to keep.</p>
+      <div class="actions">${btn("Copy save code", "copySave")}${btn("Reload", "reloadSaves", [], { cls: "go" })}</div></section>` : "";
+  const fail = st.saveFailed
+    ? `<section class="panel" role="alert"><h2>The saga could not be saved</h2>
+      <p>This browser refused to write the save, perhaps because storage is full or blocked. The saga is still in memory. Copy a save code now so you do not lose it.</p>
+      <div class="actions">${btn("Copy save code", "copySave")}</div>
+      ${ui.saveMsg ? `<p class="good" role="status">${ui.saveMsg}</p>` : ""}
+      ${ui.saveCode ? `<div class="field"><label for="saveOut">Copying isn’t allowed here. Select the whole code and copy it yourself:</label><textarea id="saveOut" class="code" rows="4" readonly>${esc(ui.saveCode)}</textarea></div>` : ""}</section>` : "";
+  return clash + fail;
+}
+
+/** Exactly what loading this code will replace or delete. */
+function importWarning(bundle: { run: { G: { name: string; ch: number } } | null }): string {
+  const saved = st.heldRun ?? readSaved().run;
+  const incoming = bundle.run
+    ? `the saga, with ${esc(bundle.run.G.name)} at ${CH[bundle.run.G.ch].place} (${CH[bundle.run.G.ch].year})`
+    : "";
+  if (bundle.run && saved) return `This replaces the legacy points and the saga saved in this browser, with ${esc(bundle.run.G.name)} at ${CH[bundle.run.G.ch].place} (${CH[bundle.run.G.ch].year}). ${esc(saved.G.name)}’s saga will be lost.`;
+  if (bundle.run) return `This replaces the legacy points saved in this browser and loads ${incoming}.`;
+  if (saved) return `This replaces the legacy points saved in this browser and deletes ${esc(saved.G.name)}’s saga.`;
+  return "This replaces the legacy points saved in this browser.";
+}
+
 function titleView(): string {
   // The saga kept in this browser is checked before anything here reads it.
-  const { run: saved, damaged } = readSaved();
+  const held = st.heldRun;
+  const { run: stored, damaged } = readSaved();
+  const saved = held ?? stored;
   const sc = saved ? Math.min(saved.G.ch, CH.length - 1) : 0;
   const link = (href: string, text: string) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
   return `<main class="title-screen">
     ${sceneSVG(sc)}
     <h1>A Raider’s Life</h1>
     <p class="lede">You are not Ivar the Boneless and you are not Guthrum. You are one oar on one ship of the Great Heathen Army. Fight from the landing in 865 to Edington, and if you live that long, on through Francia to the year 900.</p>
+    ${saveBanners()}
     ${ui.problem ? `<section class="panel" role="alert"><h2>Something went wrong</h2>
       <p>The game hit a problem and came back to this screen. Your saga was saved just before it happened, so you can try to continue.</p>
       <p class="muted">If it happens again, please ${link(`${REPO}/issues`, "report it")} and say what you were doing. The problem was: ${esc(ui.problem)}</p>
@@ -319,13 +352,15 @@ function titleView(): string {
     ${damaged ? `<section class="panel" role="status"><h2>A saga that can’t be continued</h2><p>A saga is saved in this browser, but it is damaged or comes from a version of the game that this one can’t continue. Your legacy points are safe. Beginning a new raider replaces it.</p></section>` : ""}
     <section class="panel" aria-label="New raider"><h2>A new raider</h2>
       <div class="field"><label for="nm">Name</label><div class="row"><input type="text" id="nm" maxlength="40" value="${esc(ui.name)}" autocomplete="off">${btn("Another name", "reroll")}</div></div>
-      <div class="actions">${btn(ui.confirmNew ? "Abandon the old saga and begin" : "Take the oar", "begin", [], { cls: saved ? "" : "go" })}</div>
+      <p>Choose how this raider comes to the army.</p>
+      <div class="actions">${(Object.keys(BACKGROUNDS) as BackgroundId[]).map((id) => btn(BACKGROUNDS[id].n, "background", [id], { cls: ui.background === id ? "on" : "", note: BACKGROUNDS[id].d, attrs: `aria-pressed="${ui.background === id}"` })).join("")}</div>
+      <div class="actions">${btn(ui.confirmNew ? "Abandon the old saga and begin" : "Take the oar", "begin", [], { cls: saved ? "" : "go", dis: !ui.background, note: ui.background ? "" : "choose a calling first" })}</div>
       ${ui.confirmNew && saved ? `<p class="bad">This ends ${esc(saved.G.name)}’s saga without scoring it.</p>` : ""}
     </section>
     ${legacyPanel()}
     <section class="panel" aria-label="Settings"><h2>Settings</h2><div class="actions">${settingsButtons()}</div></section>
     ${savesPanel()}
-    <p class="muted">Sixteen chapters, each a camp and a battle. Death is permanent. Choose fights that suit your raider.</p>
+    <p class="muted">Sixteen chapters, each a camp and a battle. Death is permanent. Train, spend silver and pick your moments in the shield-wall.</p>
     <footer class="foot">Version ${__APP_VERSION__} · ${link(REPO, "Source code")} · ${link(`${REPO}/issues`, "Report a problem")}</footer>
   </main>`;
 }
@@ -355,7 +390,7 @@ function phoneView(): string {
   else if (ui.tab === "log") body = `<section class="panel" aria-label="Saga log"><h2>The saga so far</h2><ol class="log">${logItems(G.log)}</ol></section>`;
   else body = { camp: campView, battle: battleView, aftermath: aftermathView, hunt: huntView, finale: finaleView }[G.phase as "camp"]();
   const tabs: [Tab, string][] = [["saga", G.phase === "battle" ? "Battle" : "Saga"], ["raider", "Raider"], ["map", "Map"], ["log", "Log"]];
-  return `${statusStrip()}<main>${body}</main>
+  return `${statusStrip()}${saveBanners()}<main>${body}</main>
     <nav class="tabs" aria-label="Sections">${tabs.map(([k, label]) => btn(label, "tab", [k], { cls: "tab", attrs: !ui.help && ui.tab === k ? 'aria-current="page"' : "" })).join("")}</nav>`;
 }
 
@@ -384,12 +419,15 @@ function draw(): void {
   document.body.classList.toggle("phone", phone);
   applyTheme();
   if (st.fresh.length) ui.recent = Math.min(st.fresh.length, 4);
+  // Save before drawing, so a failed write can put its warning on this same screen.
+  saveRun();
   if (!G) h = ui.help ? `<main class="title-screen"><h1 class="sr">A Raider’s Life</h1>${helpBody("Back")}</main>` : titleView();
-  else if (G.phase === "over") h = overView();
+  else if (G.phase === "over") h = saveBanners() + overView();
   else if (phone) h = phoneView();
   else {
     const body = ui.help ? helpBody("Back to the saga") : { camp: campView, battle: battleView, aftermath: aftermathView, hunt: huntView, finale: finaleView }[G.phase]();
     h = `<header class="top"><h1 class="brand">A Raider’s Life</h1><span class="progress"><span>${CH[G.ch].year}, ${cap(CH[G.ch].place)}</span>${settingsButtons(true)}${btn("Save and leave", "toMenu", [], { cls: "link" })}</span></header>
+      ${saveBanners()}
       <div class="grid"><main>${body}</main><aside>${sheet()}${mapView()}${logView()}</aside></div>`;
   }
   app.innerHTML = h;
@@ -425,7 +463,6 @@ function draw(): void {
       if (t.top < top + 4 || a.bottom > bottom - 4) window.scrollBy(0, t.top - top - 6);
     }
   }
-  saveRun();
   syncMotion();
 }
 

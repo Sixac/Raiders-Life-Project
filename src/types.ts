@@ -12,6 +12,8 @@ export type Action = "strike" | "heavy" | "berserk" | "rally" | "guard" | "bash"
 export type Quality = "perfect" | "good" | "poor" | null;
 /** Legacy gifts: bought with legacy points, kept for every raider after. See BOONS in content/tables.ts. */
 export type BoonId = "str" | "skl" | "end" | "hoard" | "spear" | "jerkin" | "herbs" | "lungs" | "wolf" | "heart";
+/** A calling chosen at the start of a run; see BACKGROUNDS in content/tables.ts. */
+export type BackgroundId = "hunter" | "brawler" | "farmer";
 export type Layout = "auto" | "phone" | "desktop";
 export type Theme = "system" | "light" | "dark";
 export type LogClass = "" | "head" | "good" | "bad";
@@ -62,6 +64,8 @@ export interface Game {
   rings?: boolean;
   /** The legacy gifts this raider carries. */
   boons?: BoonId[];
+  /** The calling chosen when this saga began. Older saves may lack it. */
+  bg?: BackgroundId;
   /** Hoard share and jarl's gift waiting on the after-battle screen. */
   loot?: number;
   gift?: number;
@@ -147,10 +151,13 @@ export interface Chapter {
   title: string;
   text: string;
   /** [regular foe, champion]. Written as they read mid-sentence ("the thegn’s hearth-guard"). */
-  foes: [string, string];
+  /** One name per foe, in the order they step up. The last is the champion from chapter 1 on. */
+  foes: string[];
   foeCount: number;
-  /** How the ordinary enemies and the champion fight. */
-  foeKinds: [FoeKind, FoeKind];
+  /** How each foe fights, in the same order as `foes`. */
+  foeKinds: FoeKind[];
+  /** A special rule for this battle, shown when the shield-wall forms. */
+  rule?: string;
   map: { x: number; y: number; lx: number; ly: number; anchor: "start" | "middle" | "end" };
   alt: string;
   scene: SceneSpec;
@@ -165,6 +172,8 @@ export interface Cond {
   maxWeapon?: number;
   minSilver?: number;
   nid?: boolean;
+  /** Years since that event was met, from the chapter years. Used so a child is grown before he is asked to fight. */
+  minYearsSince?: { event: string; years: number };
 }
 
 /** What happens when an option resolves. Text may use {lost}, {god}, {crewFirst}, {name}. */

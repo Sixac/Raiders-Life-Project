@@ -46,3 +46,27 @@ describe("choosing events", () => {
     expect(ids()).toContain("wife2");
   });
 });
+
+describe("Eadric coming to the shield-wall", () => {
+  it("holds him back until he is fifteen winters from the year he was born", () => {
+    const G = st.G!;
+    G.f.wife = 2; G.f.son = 1; G.used.push("child");
+    G.at = { child: 9 };                         // born in 881
+    at(13); expect(ids()).not.toContain("son_spear");   // 893: twelve years old
+    at(14); expect(ids()).not.toContain("son_spear");
+    at(15); expect(ids()).toContain("son_spear");      // 900: grown
+  });
+  it("lets him come in 893 when he was born early enough", () => {
+    const G = st.G!;
+    G.f.wife = 2; G.f.son = 1; G.used.push("child");
+    G.at = { child: 6 };                         // born in 877
+    at(13); expect(ids()).toContain("son_spear");      // 893: sixteen
+  });
+  it("waits until the last chapter when the birth year was never recorded", () => {
+    const G = st.G!;
+    G.f.wife = 2; G.f.son = 1; G.used.push("child"); delete G.at;
+    at(13); expect(ids()).not.toContain("son_spear");
+    at(15); expect(ids()).toContain("son_spear");
+  });
+});
+

@@ -130,6 +130,24 @@ describe("timed swings, feints and prompts", () => {
   });
 });
 
+describe("mixed enemies and special battles", () => {
+  it("puts more than one kind of foe in a battle", () => {
+    const { B } = startBattle(0);
+    expect(new Set(B.foes.map((f) => f.kind)).size).toBeGreaterThanOrEqual(2);
+    expect(B.foes.map((f) => f.n)).toEqual(["East Anglian levyman", "East Anglian spearman"]);
+  });
+  it("starts Edington with their wall already pressing", () => {
+    const { B } = startBattle(7);
+    expect(B.line).toBe(-2);
+  });
+  it("makes the Paris defenders harder to hit", () => {
+    const { G, B } = startBattle(10);
+    expect(B.foes[0].df).toBe(Math.floor(10 / 2) + 1);
+    expect(startBattle(8).B.foes[0].df).toBe(Math.floor(8 / 2));
+    expect(G.log.some((l) => l.t.includes("bridges"))).toBe(true);
+  });
+});
+
 describe("victory, withdrawal, Eadric and loot", () => {
   it("clamps morale to 100 after victory and resolves Yule oath", () => {
     const { G, B } = startBattle(1);

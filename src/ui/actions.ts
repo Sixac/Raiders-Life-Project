@@ -1,8 +1,8 @@
 /* Every button runs one of these by name (see btn() in html.ts). The page re-renders after each. */
-import type { Action, BoonId, EndingId } from "../types";
-import { KEYS, SAVE_VERSION, store } from "../save/storage";
+import type { Action, BackgroundId, BoonId, EndingId } from "../types";
+import { KEYS, noteSave, rememberSaves, store } from "../save/storage";
 import { readSaved } from "../save/local";
-import { buyBoonSlot, chooseBoon, keepLegacy, loadLegacy, st } from "../core/state";
+import { buyBoonSlot, chooseBoon, keepLegacy, loadLegacy, runInMemory, saveRun, st } from "../core/state";
 import { act, crossSea, loose, newGame, type CampAction } from "../core/camp";
 import { choose } from "../core/events";
 import { answer, loot, march, release, turn } from "../core/combat";
@@ -39,6 +39,7 @@ export interface ActionArgs {
   reroll: [];
   continueRun: [];
   begin: [];
+  background: [BackgroundId];
   copySave: [];
   toggleImport: [];
   loadSave: [];
@@ -46,6 +47,7 @@ export interface ActionArgs {
   cancelImport: [];
   shareSaga: [];
   toMenu: [];
+  reloadSaves: [];
 }
 export type ActionName = keyof ActionArgs;
 
@@ -64,19 +66,25 @@ const ACTIONS: { [K in ActionName]: (...args: ActionArgs[K]) => unknown } = {
   tab: (t: Tab) => { ui.tab = t; ui.help = false; window.scrollTo(0, 0); },
   help: () => { ui.help = !ui.help; window.scrollTo(0, 0); },
   dismissProblem: () => { ui.problem = ""; },
-  eraseRun: () => { store.remove(KEYS.run); ui.problem = ""; },
+  eraseRun: () => { store.remove(KEYS.run); noteSave(KEYS.run); st.heldRun = null; ui.problem = ""; },
   boon: (id: BoonId) => { chooseBoon(id); },
   boonSlot: () => { buyBoonSlot(); },
   reroll: () => { freshUiName(); },
-  continueRun: () => { const { run } = readSaved(); if (run) { loadRun(run); Object.assign(ui, { tab: "saga", recent: 0, confirmNew: false, saveMsg: "", problem: "" }); } },
+  continueRun: () => {
+    const run = st.heldRun ?? readSaved().run;
+    if (run) { loadRun(run); Object.assign(ui, { tab: "saga", recent: 0, confirmNew: false, saveMsg: "", problem: "" }); }
+  },
+  background: (id: BackgroundId) => { ui.background = id; },
   begin: () => {
-    if (readSaved().run && !ui.confirmNew) { ui.confirmNew = true; return; }
+    if (!ui.background) return;
+    if ((st.heldRun || readSaved().run) && !ui.confirmNew) { ui.confirmNew = true; return; }
     ui.confirmNew = false;
     Object.assign(ui, { tab: "saga", saveMsg: "", shareMsg: "", shareText: "", problem: "" });
-    newGame(ui.name);
+    st.heldRun = null;
+    newGame(ui.name, ui.background);
   },
   copySave: () => {
-    const bundle: SaveBundle = { legacy: st.L, run: readSaved().run };
+    const bundle: SaveBundle = { legacy: st.L, run: runInMemory() ?? readSaved().run };
     const code = encodeSave(bundle);
     Object.assign(ui, { saveMsg: "", saveCode: "" });
     return copyText(code).then(async (ok) => {
@@ -92,9 +100,14 @@ const ACTIONS: { [K in ActionName]: (...args: ActionArgs[K]) => unknown } = {
   confirmImport: () => {
     const bundle = ui.pendingImport;
     if (!bundle) return;
-    store.save(KEYS.legacy, bundle.legacy);
-    if (bundle.run) store.save(KEYS.run, bundle.run); else store.remove(KEYS.run);
+    const legacyOk = store.save(KEYS.legacy, bundle.legacy);
+    let runOk = true;
+    if (bundle.run) runOk = store.save(KEYS.run, bundle.run);
+    else store.remove(KEYS.run);
+    if (!legacyOk || !runOk) { st.saveFailed = true; Object.assign(ui, { pendingImport: null, saveMsg: "" }); return; }
+    rememberSaves();
     loadLegacy();
+    st.heldRun = null; st.saveFailed = false; st.storageClash = false;
     Object.assign(ui, { pendingImport: null, importOpen: false, importText: "", confirmNew: false, saveMsg: "Save loaded." });
   },
   cancelImport: () => { ui.pendingImport = null; },
@@ -113,10 +126,11 @@ const ACTIONS: { [K in ActionName]: (...args: ActionArgs[K]) => unknown } = {
     });
   },
   toMenu: () => {
-    if (st.G && st.G.phase !== "over") store.save(KEYS.run, { v: SAVE_VERSION, G: st.G, B: st.B ? { ...st.B, swing: null } : null });
+    if (st.G && st.G.phase !== "over") saveRun();
     st.G = null; st.B = null; st.H = null;
     Object.assign(ui, { confirmNew: false, shareMsg: "", shareText: "", help: false });
   },
+  reloadSaves: () => { location.reload(); },
 };
 
 export function run(name: string, args: unknown[] = []): void {

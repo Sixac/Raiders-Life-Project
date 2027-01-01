@@ -6,7 +6,7 @@
  * No browser-only code here, so the tests can run it.
  */
 import type { Battle, Game, IntentId, Legacy } from "../types";
-import { ARMOUR, BOON_EFFECT, BOON_SLOTS, BOONS, CH, CREW_KITS, EVENT_BY_ID, FOE_KINDS, INTENTS, RANKS, WEAPONS, WOUNDS } from "../content/tables";
+import { ARMOUR, BACKGROUNDS, BOON_EFFECT, BOON_SLOTS, BOONS, CH, CREW_KITS, EVENT_BY_ID, FOE_KINDS, INTENTS, RANKS, WEAPONS, WOUNDS } from "../content/tables";
 import { cl } from "./random";
 import { soundLegacy } from "./state";
 import { SAVE_VERSION } from "../save/storage";
@@ -136,6 +136,7 @@ function checkGame(x: unknown): Game {
   need(isObj(G.f) && Object.values(G.f as Obj).every(isNum));
   need(Array.isArray(G.used) && G.used.every((u) => isStr(u)));
   need(G.boons === undefined || isGifts(G.boons));
+  need(G.bg === undefined || (isStr(G.bg) && G.bg in BACKGROUNDS));
   need((G.kit === undefined || isInt(G.kit, 0, CREW_KITS.length - 1)) && [G.healed, G.rings].every((v) => v === undefined || isBool(v)));
   need(G.at === undefined || (isObj(G.at) && Object.values(G.at).every((ch) => isInt(ch, 0, CH.length - 1))));
   need(Array.isArray(G.log) && G.log.length <= 200 && G.log.every((l) => isObj(l) && isStr(l.t, 2000) && LOG_CLASSES.includes(l.c as string)));

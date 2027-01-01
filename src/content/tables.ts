@@ -1,5 +1,5 @@
 /* Tuning tables: ranks, gear, wounds, gods, legacy perks, enemy moves. */
-import type { Action, BoonId, Chapter, FoeKind, GameEvent, GodId, IntentId, Stat, WoundId } from "../types";
+import type { Action, BackgroundId, BoonId, Chapter, FoeKind, GameEvent, GodId, IntentId, Stat, WoundId } from "../types";
 import chaptersJson from "./chapters.json";
 import eventsJson from "./events.json";
 
@@ -10,6 +10,7 @@ export const EVENT_BY_ID: Record<string, GameEvent> = Object.fromEntries(EVENTS.
 /** Chapters (0-based) after which the player picks an ending: Edington and York 900. */
 export const FINALES = [7, 15];
 export const EDINGTON = 7;
+export const PARIS = 10;
 
 export const NAMES = ["Ketil", "Ulf", "Asbjorn", "Thorgrim", "Orm", "Skeggi", "Bersi", "Gunnar", "Kolbein", "Hrolf", "Vigfus", "Eyvind", "Sigtrygg", "Thorstein", "Grim", "Ragnvald", "Bjarni", "Steinar", "Arnor", "Kari", "Toki", "Svein", "Halldor", "Einar", "Ari", "Leif", "Odd", "Snorri"];
 export const FATHERS = ["Ketils", "Ulfs", "Asbjarnar", "Thorgrims", "Orms", "Gunnars", "Kolbeins", "Hrolfs", "Eyvindar", "Steinars", "Grims", "Bjarnar", "Halldors", "Einars", "Toka", "Sveins"];
@@ -124,6 +125,16 @@ export const BOON_PRICES = [15, 25, 40, 55, 70, 90, 110, 130, 150, 170];
 /** How many gifts one raider carries, and the price of a place for one more. */
 export const BOON_SLOTS = { base: 2, most: 3, price: 200 };
 
+/**
+ * Callings a new raider can take up. Each lifts one starting stat by one, the same size of gift
+ * as a legacy bonus of that kind, so a first saga is no longer always 3, 3 and 3.
+ */
+export const BACKGROUNDS: Record<BackgroundId, { n: string; d: string; str?: number; skl?: number; end?: number }> = {
+  hunter: { n: "Hunter", d: "+1 skill. You grew up tracking deer and reading the woods.", skl: 1 },
+  brawler: { n: "Brawler", d: "+1 strength. You settled quarrels with your fists before you ever held a shield.", str: 1 },
+  farmer: { n: "Farmer’s son", d: "+1 endurance. Hard winters and heavier work made you tough.", end: 1 },
+};
+
 export const COST: Record<Action, number> = { strike: 1, heavy: 2, berserk: 0, rally: 1, guard: 0, bash: 1, flee: 0 };
 export const ATTACKS: Action[] = ["strike", "heavy", "berserk"];
 
@@ -141,8 +152,8 @@ export const INTENTS: Record<IntentId, { t: string; d: string; hint: string; cou
 };
 
 /**
- * Kinds of enemy. Each chapter in chapters.json names the kind of its ordinary enemies and of its
- * champion (foeKinds). moves sets how often each move comes; feint is the chance he shows a false one.
+ * Kinds of enemy. Each chapter in chapters.json names the kind of each foe in order (foeKinds).
+ * moves sets how often each move comes; feint is the chance he shows a false one.
  */
 export const FOE_KINDS: Record<FoeKind, { note: string; moves: Partial<Record<IntentId, number>>; feint: number }> = {
   levy: { note: "A farmer with a shield: he shoves and holds more than he strikes.", moves: { shove: 4, hold: 3, overhead: 2, thrust: 2, hook: 1 }, feint: 0 },

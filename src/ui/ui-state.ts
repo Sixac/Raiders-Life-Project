@@ -1,5 +1,6 @@
 /* Screen-only state that is never saved. */
 import { randomName } from "../core/state";
+import type { BackgroundId } from "../types";
 import type { SaveBundle } from "../core/savecode";
 
 export type Tab = "saga" | "raider" | "map" | "log";
@@ -10,6 +11,8 @@ export const ui = {
   /** The title screen asks once before a new saga overwrites a saved one. */
   confirmNew: false,
   name: "",
+  /** Title screen: the calling chosen for the next raider. */
+  background: null as BackgroundId | null,
   /** Phone layout: which tab is showing. */
   tab: "saga" as Tab,
   /** Phone layout: how many of the newest log lines to show as "what just happened". */
