@@ -4,8 +4,8 @@
  * core/combat.ts, core/camp.ts and core/state.ts; change them here if you change them there.
  * No browser code, so the tests can read the page.
  */
-import { BOON_PRICES, BOON_SLOTS, BOONS, COST, CREW_KIT, FEINTS, FOE_KINDS, GIFT, GODS, HEALER, HIRE, INTENTS, RANKS, RINGS, STATS, SWING, TRAINING } from "../content/tables";
-import type { BoonId, GodId, IntentId, Stat } from "../types";
+import { BACKGROUNDS, BOON_PRICES, BOON_SLOTS, BOONS, COST, CREW_KIT, FEINTS, FOE_KINDS, GIFT, GODS, HEALER, HIRE, INTENTS, RANKS, RINGS, STATS, SWING, TRAINING } from "../content/tables";
+import type { BackgroundId, BoonId, GodId, IntentId, Stat } from "../types";
 
 const pct = (n: number) => `${n > 0 ? "+" : "−"}${Math.abs(n)}%`;
 
@@ -18,13 +18,15 @@ export function helpHtml(phone: boolean): string {
   const ranks = RANKS.slice(1).map((r) => `<dt>${r.n}</dt><dd>Reputation ${r.rep} and ${r.kills} foes slain. ${r.perk}</dd>`).join("");
   const captain = RANKS.find((r) => r.acts > RANKS[0].acts);
   const gifts = (Object.keys(BOONS) as BoonId[]).map((k) => `<dt>${BOONS[k].n}</dt><dd>${BOONS[k].d.charAt(0).toUpperCase() + BOONS[k].d.slice(1)}.</dd>`).join("");
+  const backgrounds = (Object.keys(BACKGROUNDS) as BackgroundId[]).map((k) => `<dt>${BACKGROUNDS[k].n}</dt><dd>${BACKGROUNDS[k].d}</dd>`).join("");
   const number = ["no", "one", "two", "three"];
   return `<section class="help" aria-label="How to play">
     <h2>How to play</h2>
     <p>You are one raider of the Great Heathen Army. Each of the sixteen chapters is a camp and then a battle. Death is permanent, but every saga earns legacy points that buy gifts for the raiders who come after (see Legacy, below).</p>
 
     <h3>Your raider</h3>
-    <dl>${stats}
+    <p>At the start of a saga you choose a calling. Each lifts one starting stat.</p>
+    <dl>${backgrounds}${stats}
       <dt>Morale</dt><dd>Above 75 you hit 5% more often. Below 30 you cannot train. Below 25 you hit 10% less often and enemies hit you 8% more. Going berserk needs 60.</dd>
       <dt>Stamina</dt><dd>Strikes, heavy blows, bashes and war-cries spend it (a heavy blow costs ${COST.heavy}; going berserk costs morale instead). Raising your shield wins back 3.</dd>
       <dt>Wounds</dt><dd>Each lowers one thing until it mends. They mend as chapters pass, and resting speeds them up.</dd>

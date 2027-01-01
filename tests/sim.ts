@@ -7,7 +7,7 @@
  * Bots pick event options at random; one that "follows the stories" takes the option that keeps
  * a story going whenever there is one, as a player curious about Eadgyth or Hrafn would.
  */
-import type { Action, BoonId, Quality } from "../src/types";
+import type { Action, BackgroundId, BoonId, Quality } from "../src/types";
 import { MemoryStore, useStore } from "../src/save/storage";
 import { rand } from "../src/core/random";
 import { maxhp, st } from "../src/core/state";
@@ -15,7 +15,7 @@ import { act, crossSea, hireSide, newGame, nextKit } from "../src/core/camp";
 import { choose, eligibleEvents, optionEnabled } from "../src/core/events";
 import { answer, loot, march, resolve, turn, visibleIntent } from "../src/core/combat";
 import { ending, ENDINGS } from "../src/core/endings";
-import { ARMOUR, ATTACKS, CH, COST, EDINGTON, EVENT_BY_ID, EVENTS, FRANKISH_FROM, GIFT, HEALER, HIRE, INTENTS, RANKS, RINGS, WEAPONS } from "../src/content/tables";
+import { ARMOUR, ATTACKS, BACKGROUNDS, CH, COST, EDINGTON, EVENT_BY_ID, EVENTS, FRANKISH_FROM, GIFT, HEALER, HIRE, INTENTS, RANKS, RINGS, WEAPONS } from "../src/content/tables";
 
 export type Timing = "off" | "poor" | "average" | "skilled";
 export interface Profile {
@@ -132,7 +132,7 @@ export function simulate(p: Profile, runs: number): Report {
   const rankChapters: number[][] = RANKS.map(() => []);
   for (let n = 0; n < runs; n++) {
     try {
-      newGame("Test Raider");
+      newGame("Test Raider", (Object.keys(BACKGROUNDS) as BackgroundId[])[n % 3]);
       let steps = 0, rounds = 0, topRank = 0;
       const met = new Set<string>(), could = new Set<string>();
       while (st.G!.phase !== "over" && steps++ < 9000) {

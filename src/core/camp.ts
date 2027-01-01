@@ -1,28 +1,31 @@
 /* A new run, camp actions, the hunting minigame and moving on between chapters. */
-import type { BoonId, GodId, Stat } from "../types";
-import { ARMOUR, BOON_EFFECT, BOONS, CH, CREW_KIT, CREW_KITS, EDINGTON, EVENT_BY_ID, FRANKISH_FROM, GIFT, GODS, HEALER, HIRE, RANKS, RINGS, STATS, TRAINING, WEAPONS, WOUNDS, type Gear } from "../content/tables";
+import type { BackgroundId, BoonId, GodId, Stat } from "../types";
+import { ARMOUR, BACKGROUNDS, BOON_EFFECT, BOONS, CH, CREW_KIT, CREW_KITS, EDINGTON, EVENT_BY_ID, FRANKISH_FROM, GIFT, GODS, HEALER, HIRE, RANKS, RINGS, STATS, TRAINING, WEAPONS, WOUNDS, type Gear } from "../content/tables";
 import { cl, pct, R } from "./random";
 import { age, carries, crewAll, eSkl, g, hurt, listOf, maxhp, mkCrew, randomName, say, st, withArticle } from "./state";
 import { addWound, fix, wallCap } from "./life";
 import { drawEvent } from "./events";
 
-export function newGame(name?: string): void {
+export function newGame(name?: string, background?: BackgroundId): void {
   const L = st.L;
   const n = (name || "").trim().slice(0, 40) || randomName();
   // The legacy gifts this raider carries are fixed now; what is bought later is for the next one.
   const boons = [...L.carry];
   const has = (id: BoonId) => (boons.includes(id) ? 1 : 0);
+  const bg = background && background in BACKGROUNDS ? BACKGROUNDS[background] : null;
   st.G = {
-    name: n, ch: 0, str: 3 + has("str"), skl: 3 + has("skl"), end: 3 + has("end"), hp: 0, mor: 60,
+    name: n, ch: 0, str: 3 + has("str") + (bg?.str ?? 0), skl: 3 + has("skl") + (bg?.skl ?? 0), end: 3 + has("end") + (bg?.end ?? 0), hp: 0, mor: 60,
     rep: 0, silver: 6 + has("hoard") * BOON_EFFECT.hoard,
     wp: has("spear"), ar: has("jerkin"), kills: 0, rank: 0, nid: false, wounds: [], eye: false, gods: { odin: 0, thor: 0, freyr: 0 }, f: {}, used: [],
     log: [], crew: { L: [], R: [] }, phase: "camp", acts: 0, jarl: false, ev: null, mid: false, lastEv: null, boons,
+    ...(background && bg ? { bg: background } : {}),
   };
   const G = st.G;
   G.hp = maxhp();
   for (const side of ["L", "L", "R", "R"] as const) G.crew[side].push(mkCrew());
   st.B = null;
   say(`${G.name}, eighteen winters old, takes an oar and swears to follow the jarl. Your saga begins.`);
+  if (bg) say(`You come to the army as a ${bg.n.toLowerCase()}. ${bg.d}`);
   if (boons.length) say(`From those who came before, you have: ${listOf(boons.map((id) => BOONS[id].n.toLowerCase()))}.`);
   startCamp();
 }

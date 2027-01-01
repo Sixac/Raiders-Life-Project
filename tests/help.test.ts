@@ -1,6 +1,6 @@
 /* The How to play page is built from the tuning tables; check nothing in them is left out. */
 import { describe, expect, it } from "vitest";
-import { BOONS, FOE_KINDS, GODS, INTENTS, RANKS, STATS } from "../src/content/tables";
+import { BACKGROUNDS, BOONS, FOE_KINDS, GODS, INTENTS, RANKS, STATS } from "../src/content/tables";
 import { helpHtml } from "../src/ui/help";
 
 describe("the How to play page", () => {
@@ -12,6 +12,7 @@ describe("the How to play page", () => {
     for (const god of Object.values(GODS)) expect(page).toContain(god.n);
     for (const r of RANKS.slice(1)) expect(page).toContain(`<dt>${r.n}</dt>`);
     for (const b of Object.values(BOONS)) expect(page).toContain(`<dt>${b.n}</dt>`);
+    for (const b of Object.values(BACKGROUNDS)) expect(page).toContain(`<dt>${b.n}</dt>`);
   });
   it("lists the keys on a desktop only", () => {
     expect(page).toContain("<h3>Keys</h3>");

@@ -2,6 +2,7 @@
 import "./ui/fonts.css";
 import "./ui/styles.css";
 import { loadLegacy, st } from "./core/state";
+import { KEYS, savesMoved } from "./save/storage";
 import { bindInput } from "./ui/actions";
 import { render } from "./ui/render";
 import { freshUiName } from "./ui/ui-state";
@@ -14,4 +15,8 @@ freshUiName();
 bindInput();
 watchLayout(render);
 registerOffline();
+window.addEventListener("storage", (e) => {
+  if (e.key !== KEYS.legacy && e.key !== KEYS.run && e.key !== null) return;
+  if (savesMoved()) { st.storageClash = true; render(); }
+});
 render();

@@ -1,7 +1,7 @@
 /* The single mutable game state, plus the helpers everything else derives from it. */
 import type { Battle, BoonId, Crew, Game, Hunt, Legacy, LogClass, WoundId } from "../types";
 import { BOON_EFFECT, BOON_PRICES, BOON_SLOTS, BOONS, CH, CREW_KIT, ENEMIES, FATHERS, NAMES } from "../content/tables";
-import { KEYS, SAVE_VERSION, store } from "../save/storage";
+import { KEYS, SAVE_VERSION, noteSave, rememberSaves, savesMoved, store } from "../save/storage";
 import { cl, pick } from "./random";
 
 export const st = {
@@ -13,6 +13,12 @@ export const st = {
   fresh: [] as string[],
   /** True in the browser; false in tests, where timed swings resolve instantly. */
   interactive: false,
+  /** A write to storage failed: the saga in memory is the only copy. */
+  saveFailed: false,
+  /** Another tab wrote a newer save; this tab must not overwrite it. */
+  storageClash: false,
+  /** Last saga that could not be written, kept so a save code can still export it. */
+  heldRun: null as { v: number; G: Game; B: Battle | null } | null,
 };
 
 function defaultLegacy(): Legacy {
@@ -42,8 +48,16 @@ export function soundLegacy(saved: unknown): Legacy {
 }
 export function loadLegacy(): void {
   st.L = soundLegacy(store.load<unknown>(KEYS.legacy));
+  rememberSaves();
 }
-export const keepLegacy = () => store.save(KEYS.legacy, st.L);
+/** Write legacy progress. Returns false when the write failed or another tab moved first. */
+export function keepLegacy(): boolean {
+  if (savesMoved()) { st.storageClash = true; return false; }
+  const ok = store.save(KEYS.legacy, st.L);
+  if (ok) { noteSave(KEYS.legacy); if (!st.heldRun) st.saveFailed = false; }
+  else st.saveFailed = true;
+  return ok;
+}
 
 /** The price of the next legacy gift, or null when every gift is owned. */
 export const nextBoonPrice = (): number | null => (st.L.own.length < Object.keys(BOONS).length ? BOON_PRICES[Math.min(st.L.own.length, BOON_PRICES.length - 1)] : null);
@@ -74,9 +88,22 @@ export function buyBoonSlot(): boolean {
 }
 /** Does this raider carry that legacy gift? */
 export const carries = (id: BoonId) => !!st.G?.boons?.includes(id);
-export function saveRun(): void {
+/** The saga as it would be written to storage, from whatever is still in memory. */
+export function runInMemory(): { v: number; G: Game; B: Battle | null } | null {
   const G = st.G;
-  if (G && G.phase !== "over") store.save(KEYS.run, { v: SAVE_VERSION, G, B: st.B ? { ...st.B, swing: null } : null });
+  if (!G || G.phase === "over") return st.heldRun;
+  return { v: SAVE_VERSION, G, B: st.B ? { ...st.B, swing: null } : null };
+}
+
+/** Write the saga in progress. On failure the same saga is kept in memory so it can still be exported. */
+export function saveRun(): boolean {
+  const payload = runInMemory();
+  if (!payload || st.G?.phase === "over") return true;
+  if (savesMoved()) { st.storageClash = true; st.heldRun = payload; return false; }
+  const ok = store.save(KEYS.run, payload);
+  if (ok) { noteSave(KEYS.run); st.heldRun = null; st.saveFailed = false; }
+  else { st.saveFailed = true; st.heldRun = payload; }
+  return ok;
 }
 
 /** Non-null accessors for code that only runs mid-game. */

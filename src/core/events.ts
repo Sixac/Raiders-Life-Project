@@ -16,6 +16,12 @@ export function holds(c: Cond | undefined): boolean {
   if (c.maxWeapon !== undefined && G.wp > c.maxWeapon) return false;
   if (c.minSilver !== undefined && G.silver < c.minSilver) return false;
   if (c.nid !== undefined && G.nid !== c.nid) return false;
+  if (c.minYearsSince) {
+    const met = G.at?.[c.minYearsSince.event];
+    // A saga begun before chapters were recorded cannot date the birth; wait until even a late birth would be grown.
+    if (met === undefined) { if (G.ch < CH.length - 1) return false; }
+    else if (CH[G.ch].year - CH[met].year < c.minYearsSince.years) return false;
+  }
   return true;
 }
 

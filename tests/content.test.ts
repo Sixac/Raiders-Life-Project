@@ -7,7 +7,7 @@ import type { Cond, Outcome, SceneProp } from "../src/types";
 const STATS = ["str", "skl", "end", "fight"];
 const ENDINGS = ["baptism", "sail", "danelaw", "north", "desert", "death", "outlaw"];
 const OUTCOME_KEYS = ["text", "rep", "mor", "hp", "silver", "str", "skl", "end", "silverLoss", "flags", "wound", "woundChance", "addCrew", "weapon", "favour", "endRun"];
-const COND_KEYS = ["flags", "notFlags", "minAge", "minKills", "maxWeapon", "minSilver", "nid"];
+const COND_KEYS = ["flags", "notFlags", "minAge", "minKills", "maxWeapon", "minSilver", "nid", "minYearsSince"];
 const PLACEHOLDERS = ["lost", "god", "crewFirst", "name"];
 const EVENT_KEYS = ["id", "chapters", "when", "minRank", "priority", "repeatable", "after", "gap", "weight", "text", "options"];
 const GROUNDS = ["hills", "ridge", "flat", "cliff"];
@@ -54,15 +54,16 @@ describe("chapters", () => {
   });
   it("has the fields every screen needs", () => {
     for (const c of CH) {
-      expect(c.foes).toHaveLength(2);
+      expect(c.foes).toHaveLength(c.foeCount);
       expect(c.foeCount).toBeGreaterThanOrEqual(2);
       expect(c.alt.length).toBeGreaterThan(10);
       expect(["dawn", "day", "grey", "winter", "dusk", "night", "storm"]).toContain(c.scene.mood);
       expect(GROUNDS, `${c.place}: ground`).toContain(c.scene.ground);
       if (c.scene.water) expect(WATER_KINDS, `${c.place}: water kind`).toContain(c.scene.water.kind);
       for (const p of c.scene.props) checkProp(p, c.place);
-      expect(c.foeKinds, `${c.place}: foeKinds`).toHaveLength(2);
+      expect(c.foeKinds, `${c.place}: foeKinds`).toHaveLength(c.foeCount);
       for (const k of c.foeKinds) expect(Object.keys(FOE_KINDS), `${c.place}: foe kind`).toContain(k);
+      expect(new Set(c.foeKinds).size, `${c.place}: mixed enemy types`).toBeGreaterThanOrEqual(2);
     }
   });
   it("ends at a finale", () => expect(FINALES).toContain(CH.length - 1));
@@ -72,7 +73,7 @@ describe("chapters", () => {
     expect(theFoe({ n: "Louis’s champion" })).toBe("Louis’s champion");
     expect(theFoe({ n: "Count Odo’s retainer" })).toBe("Count Odo’s retainer");
     // Ordinary enemies follow "Another", which a name like "Edward’s raider" cannot.
-    for (const c of CH) expect(namesHisLord(c.foes[0]), `${c.place}: "Another ${c.foes[0]}"`).toBe(false);
+    for (const c of CH) for (const n of c.foes.slice(0, -1)) expect(namesHisLord(n), `${c.place}: "Another ${n}"`).toBe(false);
   });
 });
 

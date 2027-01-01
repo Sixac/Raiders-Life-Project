@@ -1,7 +1,7 @@
 /* How a run ends: endings, the saga score, legacy points and the skald's verse. */
 import type { EndingId } from "../types";
 import { CH, EDINGTON, FINALES } from "../content/tables";
-import { KEYS, store } from "../save/storage";
+import { KEYS, noteSave, store } from "../save/storage";
 import { pick } from "./random";
 import { age, g, keepLegacy, st } from "./state";
 
@@ -77,7 +77,8 @@ export function finish(k: EndingId): void {
   const pts = Math.floor(total / 5);
   L.pts += pts; L.runs++; L.best = Math.max(L.best, total);
   keepLegacy();
-  store.remove(KEYS.run);
+  if (!st.storageClash) { store.remove(KEYS.run); noteSave(KEYS.run); }
+  st.heldRun = null;
   G.res = { k, parts, bonus, total, pts, verse: verse(k),
     text: ENDINGS[k].d() + (fordBonus(k) ? " Wulfstan kept his word: his men let you through at the ford." : "") };
   G.phase = "over";

@@ -1,6 +1,6 @@
 /* The shield-wall battle: enemy moves, timed swings, the push of the walls, mid-fight choices, loot. */
 import type { Action, Foe, IntentId, Quality, Swing } from "../types";
-import { ARMOUR, ATTACKS, BOON_EFFECT, CH, COST, CREW_STRIKE, EDINGTON, ENEMIES, FEINTS, FOE_KINDS, INTENTS, JARL_GIFT, LOOT, RANKS, RINGS, SWING } from "../content/tables";
+import { ARMOUR, ATTACKS, BOON_EFFECT, CH, COST, CREW_STRIKE, EDINGTON, ENEMIES, FEINTS, FOE_KINDS, INTENTS, JARL_GIFT, LOOT, PARIS, RANKS, RINGS, SWING } from "../content/tables";
 import { cl, pct, pick, pickWeighted, R, roll } from "./random";
 import { b, cap, carries, ck, crewAll, eSkl, eStr, exposed, g, hurt, keepLegacy, maxSta, say, st, tier } from "./state";
 import { addWound, fix, promote, refillCrew } from "./life";
@@ -60,14 +60,19 @@ export function march(): void {
   for (let i = 0; i < c.foeCount; i++) {
     const champ = i === c.foeCount - 1 && G.ch > 0;
     const hp = 6 + Math.round(t * 2.5) + late + R(3) + (champ ? 4 : 0);
-    foes.push({ n: champ ? c.foes[1] : c.foes[0], hp, mx: hp, atk: 2 + Math.floor(t / 2) + (champ ? 1 : 0), df: Math.floor(t / 2) + (champ ? 1 : 0), champ,
-      kind: c.foeKinds[champ ? 1 : 0] });
+    // Paris: the defenders fight from the bridges and the walls, so every one of them is harder to hit.
+    const df = Math.floor(t / 2) + (champ ? 1 : 0) + (G.ch === PARIS ? 1 : 0);
+    foes.push({ n: c.foes[i] ?? (champ ? c.foes[c.foes.length - 1] : c.foes[0]), hp, mx: hp, atk: 2 + Math.floor(t / 2) + (champ ? 1 : 0), df, champ,
+      kind: c.foeKinds[i] ?? c.foeKinds[champ ? c.foeKinds.length - 1 : 0] });
   }
-  st.B = { foes, i: 0, sta: maxSta(), kills: 0, lost: [], broken: false, round: 0, champKilled: false, line: 0, opened: false,
+  st.B = { foes, i: 0, sta: maxSta(), kills: 0, lost: [], broken: false, round: 0, champKilled: false,
+    // Edington: Alfred’s host is fresh and deep, and already presses the Danish wall.
+    line: G.ch === EDINGTON ? -2 : 0, opened: false,
     intent: "thrust", read: true, shown: "thrust", feint: false, seen: false, prompt: null, prompts: 0, swing: null, flash: "" };
   newIntent();
   G.phase = "battle";
   say(`The shield-wall forms at ${c.place}. ${c.foeCount} enemies face you.`, "head");
+  if (c.rule) say(c.rule);
 }
 
 /** How the enemy's move changes things: your hit chance, his hit chance, and whether he attacks at all. */
